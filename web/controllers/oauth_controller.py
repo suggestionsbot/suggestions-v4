@@ -233,7 +233,11 @@ class OAuthController(Controller):
             .first()
         )
         user_already_exists: bool = await Users.exists().where(Users.email == email)  # type: ignore
-        if user_already_exists and oauth_entry.user is None:
+        if (
+            user_already_exists
+            and oauth_entry is not None
+            and oauth_entry.user is None
+        ):
             alert(
                 request,
                 "Looks like that user already exists and authenticates via "
