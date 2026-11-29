@@ -307,7 +307,7 @@ class OAuthController(Controller):
                 "next_route": next_route,
                 "providers": [
                     (
-                        k,
+                        k.name,
                         request.url_for("discord_sign_in", next_route=next_route),
                     )
                     for k in [DISCORD_OAUTH]
@@ -470,7 +470,7 @@ class OAuthController(Controller):
                 {
                     "providers": [
                         (
-                            k,
+                            k.name,
                             request.url_for(
                                 "discord_sign_in",
                             ),
