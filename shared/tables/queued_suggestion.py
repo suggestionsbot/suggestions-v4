@@ -29,6 +29,7 @@ from bot.localisation import Localisation
 from bot.utils.id import generate_id
 from shared.saq.worker import SAQ_QUEUE, enqueue_traced
 from shared.tables.mixins import AuditMixin
+from web.constants import IS_PRODUCTION, SERVING_DOMAIN
 
 
 class QueuedSuggestionStateEnum(Enum):
@@ -152,6 +153,16 @@ class QueuedSuggestions(Table, AuditMixin):
     def state(self, value: QueuedSuggestionStateEnum) -> None:
         self.state_raw = value.value
 
+    @property
+    def message_jump_link(self) -> str | None:
+        if not self.is_physical:
+            return None
+
+        return (
+            f"https://discord.com/channels/"
+            f"{self.guild_id}/{self.channel_id}/{self.message_id}"
+        )
+
     @classmethod
     async def fetch_guild_queued_suggestions(cls, guild_id: int) -> list[typing.Self]:
         query = cls.objects(
@@ -202,8 +213,12 @@ class QueuedSuggestions(Table, AuditMixin):
 
     @property
     def footer_sid(self) -> str:
-        # sid_text = f"[{self.sID}](https://dashboard.suggestions.gg/guilds/{self.guild_id}/suggestions/{self.sID})"
-        return f"`{self.sID}`"
+        return f"[{self.sID}]({self.dashboard_link})"
+
+    @property
+    def dashboard_link(self) -> str:
+        protocol = "https" if IS_PRODUCTION else "http"
+        return f"{protocol}://{SERVING_DOMAIN[0]}/guilds/{self.guild_id}/queued-suggestions/{self.sID}"
 
     @property
     def guild_id(self) -> int:

@@ -11,7 +11,7 @@ from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
 from bot.utils.users import fetch_user_avatar
-from shared.tables import Suggestions
+from shared.tables import Suggestions, QueuedSuggestions, QueuedSuggestionStateEnum
 from shared.tables.suggestion import SuggestionStateEnum
 from web import constants
 from web.guards import ensure_user_is_in_guild
@@ -103,12 +103,32 @@ async def suggestion_context(suggestion: Suggestions) -> dict:
     }
 
 
+async def queued_suggestion_context(suggestion: QueuedSuggestions) -> dict:
+    """Everything templates/guilds/suggestions/suggestion_embed.jinja needs."""
+    # "Anonymous" has no mention or user id, so it also gets no avatar, as in Discord.
+    submitter = person(suggestion.author_display_name)
+    submitter["avatar_url"] = await avatar_url(submitter["user_id"])
+
+    return {
+        "suggestion": suggestion,
+        "submitter": submitter,
+        "resolved_by": person(suggestion.resolved_by_display_text),
+        "created": timestamp(suggestion.created_at),
+        "resolved_at": timestamp(suggestion.resolved_at),
+        "show_neutral_vote": suggestion.guild_configuration.allow_neutral_votes,
+    }
+
+
 class SuggestionController(Controller):
     middleware = [EnsureAuth]  # noqa: RUF012
     include_in_schema = False
-    path = "/guilds/{guild_id:int}/suggestions"
+    path = "/guilds/{guild_id:int}"
 
-    @get(path="/{sid:str}", name="view_suggestion", guards=[ensure_user_is_in_guild])
+    @get(
+        path="/suggestions/{sid:str}",
+        name="view_suggestion",
+        guards=[ensure_user_is_in_guild],
+    )
     async def view_suggestion(
         self, guild_id: int, sid: str, request: Request
     ) -> Template:
@@ -126,5 +146,30 @@ class SuggestionController(Controller):
         return html_template(
             "guilds/suggestions/view_suggestion.jinja",
             await suggestion_context(suggestion),
+            csp_allow_discord_cdn_in_images=True,  # cached avatars
+        )
+
+    @get(
+        path="/queued-suggestions/{sid:str}",
+        name="view_queued_suggestion",
+        guards=[ensure_user_is_in_guild],
+    )
+    async def view_queued_suggestion(
+        self, guild_id: int, sid: str, request: Request
+    ) -> Template:
+        oauth_entry: OAuthEntry = await request.user.get_oauth_entry()
+        logger.debug(
+            "Discord user %s attempted to view suggestion %s using guild %s as the id",
+            oauth_entry.oauth_id,
+            sid,
+            guild_id,
+        )
+        suggestion = await QueuedSuggestions.fetch_queued_suggestion(sid, guild_id)
+        if suggestion is None or suggestion.state is QueuedSuggestionStateEnum.CLEARED:
+            raise NotFoundException
+
+        return html_template(
+            "guilds/queued_suggestions/view_suggestion.jinja",
+            await queued_suggestion_context(suggestion),
             csp_allow_discord_cdn_in_images=True,  # cached avatars
         )
