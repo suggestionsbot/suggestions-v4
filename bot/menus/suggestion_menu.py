@@ -942,7 +942,10 @@ class SuggestionMenu:
                 ),
             )
 
-        if guild_config.threads_for_suggestions:
+        if (
+            guild_config.threads_for_suggestions
+            and not guild_config.uses_suggestion_queue
+        ):
             components.append(
                 hikari.impl.LabelComponentBuilder(
                     label=localisations.get_localized_string(

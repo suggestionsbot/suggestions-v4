@@ -190,7 +190,7 @@
   "components.suggestions.submitter": "**Submitter**\n$AUTHOR_DISPLAY",
   "components.suggestions.suggestion": "**Suggestion**\n$SUGGESTION",
   "components.suggestions.thread_link": "[View this suggestions discussion thread]($JUMP_LINK)",
-  "components.suggestions.thread_name.description": "Use $SID to include the suggestion id or empty for the default. Queued suggestions ignore this.",
+  "components.suggestions.thread_name.description": "Use $SID to include the suggestion id or empty for the default.",
   "components.suggestions.thread_name.name": "Discussion Thread Name",
   "errors.missing_suggestion_edit_permissions.description": "Hi!\nI am reaching out to inform you that I have failed to edit a suggestion in the last few hours. Please double check to ensure that I have all the required permissions in the channel otherwise you may see suggestions without votes.\n\nPermissions can be found here: <https://docs.suggestions.gg/docs/intro>",
   "errors.missing_suggestion_edit_permissions.message": "I have recorded your vote successfully however I am reaching out to also inform you that I have failed to edit a suggestion in the last few hours. Please ask a server admin to double check that I have all the required permissions in the channel otherwise you may see suggestions without votes.\n\nPermissions can be found here: <https://docs.suggestions.gg/docs/intro>",
