@@ -107,6 +107,7 @@
                 {#- Label and click handler are set by the theme script in base.jinja. -#}
                 {{ dropdown_item('Toggle theme', id='theme-toggle') }}
                 {% if request.user.admin %}
+                    {{ dropdown_item('Send Update', url_for('send_update')) }}
                     {{ dropdown_item('SAQ Queues', '/saq/') }}
                     {{ dropdown_item('Invoke Stats', url_for('view_invoke_stats')) }}
                     {% if not is_custom_bot %}

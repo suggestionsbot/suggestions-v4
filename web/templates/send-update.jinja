@@ -1,0 +1,157 @@
+{% extends "base.jinja" %}
+{% block title %}Send Update{% endblock %}
+{% block content %}
+    <div class="page">
+        <div class="page-wrapper">
+            <div class="page-header d-print-none">
+                <div class="container-xl">
+                    <div class="row g-2 align-items-center">
+                        <div class="col">
+                            <div class="page-pretitle">Broadcast</div>
+                            <h2 class="page-title">Send Update</h2>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page-body">
+                <div class="container-xl">
+                    {% include 'alerts.jinja' %}
+
+                    <div class="row justify-content-center">
+                        <div class="col-lg-10 col-xl-8">
+                            <form id="update-form" class="card" method="POST" action="/send-update" autocomplete="off"
+                                  novalidate>
+                                {{ csrf_input | safe }}
+
+                                <div class="card-header">
+                                    <div>
+                                        <h3 class="card-title">Compose update</h3>
+                                        <p class="card-subtitle">
+                                            Sent to every guild that has an update channel configured.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="card-body">
+                                    <div class="alert alert-info mb-3" role="alert">
+                                        <div class="d-flex">
+                                            <div class="me-2">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="icon alert-icon"
+                                                     width="24" height="24" viewBox="0 0 24 24" stroke-width="2"
+                                                     stroke="currentColor" fill="none" stroke-linecap="round"
+                                                     stroke-linejoin="round">
+                                                    <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"></path>
+                                                    <path d="M12 9h.01"></path>
+                                                    <path d="M11 12h1v4h1"></path>
+                                                </svg>
+                                            </div>
+                                            <div>
+                                                Use <strong>Test</strong> first to preview the message before sending it
+                                                to everyone.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-0">
+                                        <label for="content" class="form-label required">Message</label>
+                                        <textarea id="content"
+                                                  name="content"
+                                                  class="form-control font-monospace"
+                                                  rows="18"
+                                                  maxlength="3500"
+                                                  placeholder="Write your update here. Markdown is supported by Discord."
+                                                  required>{{ content or "" }}</textarea>
+                                        <small class="form-hint">Maximum 3,500 characters.</small>
+                                    </div>
+                                </div>
+
+                                <div class="card-footer">
+                                    <div class="d-flex flex-column flex-sm-row gap-2 align-items-sm-center">
+                                        <a href="https://discord.com/channels/737166408525283348/1459693890662830102"
+                                           target="_blank" rel="noopener noreferrer"
+                                           class="btn btn-link px-0 me-sm-auto">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                                 viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                                 stroke-linecap="round" stroke-linejoin="round">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                <path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"></path>
+                                                <path d="M11 13l9 -9"></path>
+                                                <path d="M15 4h5v5"></path>
+                                            </svg>
+                                            Go to test channel
+                                        </a>
+                                        <button type="submit" formaction="/send-update/test"
+                                                class="btn btn-outline-primary">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                                 viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                                 stroke-linecap="round" stroke-linejoin="round">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"></path>
+                                                <path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"></path>
+                                            </svg>
+                                            Send test
+                                        </button>
+                                        <button type="button" class="btn btn-danger" data-bs-toggle="modal"
+                                                data-bs-target="#confirm-send">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                                 viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                                 stroke-linecap="round" stroke-linejoin="round">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                <path d="M10 14l11 -11"></path>
+                                                <path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"></path>
+                                            </svg>
+                                            Send to all guilds
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal modal-blur fade" id="confirm-send" tabindex="-1" role="dialog"
+         aria-labelledby="confirm-send-title" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="modal-status bg-danger"></div>
+                <div class="modal-body text-center py-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon mb-2 text-danger icon-lg" width="24" height="24"
+                         viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round"
+                         stroke-linejoin="round">
+                        <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                        <path d="M12 9v4"></path>
+                        <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"></path>
+                        <path d="M12 16h.01"></path>
+                    </svg>
+                    <h3 id="confirm-send-title">Are you sure?</h3>
+                    <div class="text-secondary">
+                        This posts the update to every guild with a configured update channel. It can't be undone.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="w-100">
+                        <div class="row">
+                            <div class="col">
+                                <button type="button" class="btn w-100" data-bs-dismiss="modal">Cancel</button>
+                            </div>
+                            <div class="col">
+                                {% if tested %}
+                                    <button type="submit" form="update-form" class="btn btn-danger w-100">Send it
+                                    </button>
+                                {% else %}
+                                    <p>Test first. Thanks.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock content %}

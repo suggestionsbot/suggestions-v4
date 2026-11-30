@@ -1,3 +1,5 @@
+from typing import Any
+
 from bot.constants import IS_CUSTOM_BOT
 import os
 from urllib.parse import quote_plus
@@ -36,6 +38,7 @@ from shared.saq import suggestions as suggestions_worker
 from shared.saq import user_notifications as suggestions_user_notifications_worker
 from shared.saq import error_propagation as error_propagation_worker
 from shared.saq import aggregate_command_invokes as aggregate_command_invokes_worker
+from shared.saq import update_channel as update_channel_worker
 from web.admin_portal import configure_piccolo_admin
 from web.constants import IS_PRODUCTION
 from web.controllers import (
@@ -51,7 +54,7 @@ from web.controllers import (
 )
 from web.discord_markdown import render as render_markdown
 from web.controllers.api import APIAlertController, APIAuthTokenController
-from web.endpoints import home
+from web.endpoints import home, send_update, send_update_test, send_update_for_real
 from web.exception_handlers import (
     redirect_for_auth,
     RedirectForAuth,
@@ -192,6 +195,7 @@ saq = SAQPlugin(
                     suggestions_worker.queue_sticky_button_edit,
                     suggestions_worker.sticky_button_edit,
                     suggestions_worker.test_message_send,
+                    update_channel_worker.send_out_updates,
                     suggestions_user_notifications_worker.suggestion_resolved_notifications,
                     suggestions_user_notifications_worker.notify_users_of_new_suggestion,
                     suggestions_user_notifications_worker.notify_voters_of_suggestion_resolution,
@@ -286,7 +290,6 @@ rate_limit_config = RateLimitConfig(
     ],
 )
 
-
 ENVIRONMENT = jinja2.Environment(
     loader=jinja2.FileSystemLoader(
         searchpath=[
@@ -319,7 +322,7 @@ flash_plugin = FlashPlugin(
     config=FlashConfig(template_config=template_config),
 )
 session_config = CookieBackendConfig(secret=constants.SESSION_KEY)
-exception_handlers: dict[..., ...] = {
+exception_handlers: dict[Any, Any] = {
     RedirectForAuth: redirect_for_auth,
     NotFoundException: handle_404,
     PermissionDeniedException: handle_403,
@@ -330,6 +333,9 @@ if IS_PRODUCTION:
 routes = [
     admin,
     home,
+    send_update,
+    send_update_test,
+    send_update_for_real,
     AuthController,
     APIAlertController,
     APIAuthTokenController,
