@@ -1,0 +1,30 @@
+{#-
+  The "Queue" popup, as the bot's queue menu. There's no on/off switch: the
+  queue is on when it's reviewed with /queue or in a channel, and off when
+  neither (see guild_settings.queue_is_virtual / queue_channel, which the save
+  compares against). Saved with the controller's "queue" list.
+
+    guild_config      GuildConfigs
+    channel_options   [(id, "#name"), ...] the guild's text channels
+    guild_id          for the save URL
+-#}
+{% import "guilds/settings/fields.jinja" as fields with context %}
+{%- set queue_on = guild_config.uses_suggestion_queue -%}
+{%- set virtual = queue_on and guild_config.virtual_suggestions_queue -%}
+{#- The bot's "no queue" choice keeps the channel saved: don't show it then. -#}
+{%- set queue_channel = guild_config.queued_suggestion_channel_id
+        if queue_on and not guild_config.virtual_suggestions_queue else none -%}
+{% call fields.popup("queue", "Queue",
+                     "New Suggestions wait for a moderator before they're posted. "
+                     "Choose how to review them, or neither for no queue.",
+                     url_for("guild_settings_save", guild_id=guild_id, section_id="queue"),
+                     guild_config.last_modified_at.isoformat()) %}
+    {{ fields.switch("virtual_suggestions_queue", "Review with /queue", virtual,
+                   "Moderators review queued Suggestions with /queue view.") }}
+    {{ fields.channel("queued_suggestion_channel_id", "Queue channel", queue_channel, channel_options,
+                    "Or post Queued Suggestions here for review.",
+                    none_label="None") }}
+    {{ fields.channel("queued_suggestion_log_channel_id", "Rejected queue log",
+                    guild_config.queued_suggestion_log_channel_id, channel_options,
+                    "Rejected Queued Suggestions are logged here.") }}
+{% endcall %}

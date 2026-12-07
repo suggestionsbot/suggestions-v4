@@ -1,0 +1,31 @@
+{#-
+  The "Premium" popup, as the bot's Premium menu (bot/menus/guild_premium.py).
+  Opened from the Premium card. The bot's name and avatar stay in Discord.
+  Saved with the controller's "premium" list, to PremiumGuildConfigs.
+
+    guild_config      GuildConfigs, with .premium
+    role_options      [(id, "@name"), ...] the guild's roles, highest first
+    has_premium       false: shown locked
+    cooldown_periods  [(value, label), ...]
+    split_prefix      guild_settings.split_prefix
+    guild_id          for the save URL
+-#}
+{% import "guilds/settings/fields.jinja" as fields with context %}
+{%- set premium = guild_config.premium -%}
+{%- set default = "Blank uses the default." -%}
+{% call fields.popup("premium", "Premium", "Extra options for Guilds with Premium.",
+                     url_for("guild_settings_save", guild_id=guild_id, section_id="premium"),
+                     premium.last_modified_at.isoformat(), locked=not has_premium) %}
+    {{ fields.prefix("suggestions_prefix", "Prefix on new Suggestions", premium.suggestions_prefix,
+                   role_options, "Sent with each new Suggestion.") }}
+    {{ fields.prefix("queued_suggestions_prefix", "Prefix on queued Suggestions",
+                   premium.queued_suggestions_prefix, role_options,
+                   "Sent with each suggestion that enters the queue.") }}
+    {{ fields.text("up_vote_emoji", "Up vote emoji", premium.up_vote_emoji, default, max_length=64) }}
+    {{ fields.text("neutral_vote_emoji", "Neutral vote emoji", premium.neutral_vote_emoji, default,
+                 max_length=64) }}
+    {{ fields.text("down_vote_emoji", "Down vote emoji", premium.down_vote_emoji, default, max_length=64) }}
+    {{ fields.number("cooldown_amount", "Custom /suggest cooldown", premium.cooldown_amount,
+                   "How many Suggestions a member can make per period. " ~ default) }}
+    {{ fields.select("cooldown_period", "Cooldown period", premium.cooldown_period, cooldown_periods) }}
+{% endcall %}

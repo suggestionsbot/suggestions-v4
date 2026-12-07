@@ -297,6 +297,7 @@
   "menus.guild_configuration.premium_menu.responses.changed_name": "I have edited the bots name for you, enjoy!",
   "menus.guild_configuration.premium_menu.responses.changed_suggestions_prefix": "I have edited the suggestion prefix for you, enjoy!",
   "menus.guild_configuration.premium_menu.responses.must_be_numeric": "The cooldown amount must be a valid number.",
+  "menus.guild_configuration.premium_menu.responses.cooldown_too_high": "The cooldown amount can be at most $MAX.",
   "menus.guild_configuration.premium_menu.responses.no_everyone": "Sorry but `@everyone` and `@here` are only available on custom instances.",
   "menus.guild_configuration.premium_menu.responses.only_custom_instances": "Sorry but changing the bots name and avatar are only available on custom instances. Please reach out to us via our support guild at <https://suggestions.gg/contact> to receive this feature.",
   "menus.guild_configuration.premium_menu.responses.premium_required": "Sorry this configuration requires guild premium to change.",

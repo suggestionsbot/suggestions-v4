@@ -1,3 +1,4 @@
+import logging
 from typing import cast
 
 import hikari
@@ -10,6 +11,22 @@ from litestar.handlers import BaseRouteHandler
 from web.exception_handlers import RedirectForAuth
 from web.tables import OAuthEntry, Users
 from web.util import alert
+
+logger = logging.getLogger(__name__)
+
+
+def can_manage_guild(guild_data: dict | None) -> bool:
+    """Owner, or has MANAGE_GUILD or ADMINISTRATOR, per the user's guild list."""
+    if guild_data is None:
+        return False
+
+    if guild_data["owner"] is True:
+        return True
+
+    perms = hikari.Permissions(guild_data["permissions"])
+    return bool(
+        perms & (hikari.Permissions.MANAGE_GUILD | hikari.Permissions.ADMINISTRATOR)
+    )
 
 
 async def ensure_user_is_in_guild(
@@ -66,8 +83,15 @@ async def ensure_user_has_manage_permissions(
         user_id=oauth_entry.oauth_id,
         guild_id=guild_id,
     )
+    log_extra = {"guild.id": str(guild_id), "dashboard.user.id": request.user.id}
     if guild_data is None:
         if request.user.admin:
+            logger.info(
+                "Dashboard admin %s let into guild %s they aren't in",
+                request.user.id,
+                guild_id,
+                extra=log_extra,
+            )
             alert(
                 request,
                 "As a dashboard admin I am letting you in",
@@ -75,6 +99,12 @@ async def ensure_user_has_manage_permissions(
             )
             return
 
+        logger.info(
+            "Refused user %s for guild %s: not in it",
+            request.user.id,
+            guild_id,
+            extra=log_extra,
+        )
         alert(
             request,
             "You must be in the guild with sufficient permissions.",
@@ -82,16 +112,16 @@ async def ensure_user_has_manage_permissions(
         )
         raise PermissionDeniedException
 
-    if guild_data["owner"] is True:
-        return
-
-    perms = hikari.Permissions(guild_data["permissions"])
-    if ((perms & hikari.Permissions.MANAGE_GUILD) == hikari.Permissions.MANAGE_GUILD) or (
-        (perms & hikari.Permissions.ADMINISTRATOR) == hikari.Permissions.ADMINISTRATOR
-    ):
+    if can_manage_guild(guild_data):
         return
 
     if request.user.admin:
+        logger.info(
+            "Dashboard admin %s let into guild %s without Manage Server",
+            request.user.id,
+            guild_id,
+            extra=log_extra,
+        )
         alert(
             request,
             "As a dashboard admin I am letting you in",
@@ -99,6 +129,12 @@ async def ensure_user_has_manage_permissions(
         )
         return
 
+    logger.info(
+        "Refused user %s for guild %s: no Manage Server",
+        request.user.id,
+        guild_id,
+        extra=log_extra,
+    )
     alert(
         request,
         "You must have MANAGE_GUILD or ADMINISTRATOR permissions to view this page.",

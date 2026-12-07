@@ -205,8 +205,11 @@ def patch_discord_get(monkeypatch, redis_client) -> AsyncMock:
 
 @pytest.fixture(scope="function")
 async def test_client() -> AsyncIterator[AsyncTestClient[Litestar]]:
-    from app import app, session_config
+    from app import app, rate_limit_config, session_config
 
+    # Every test shares this app, and so its rate limit (10 requests a second):
+    # start each test with none of it used, as a fresh client would.
+    await rate_limit_config.get_store_from_app(app).delete_all()
     async with AsyncTestClient(app=app, session_config=session_config) as client:
         yield client
 

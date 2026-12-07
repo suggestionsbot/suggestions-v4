@@ -1,0 +1,23 @@
+{% macro row(id, title) %}
+    <div class="list-group-item">
+        <div class="row align-items-start g-2">
+            <div class="col">
+                <div class="fw-medium">{{ title }}</div>
+                <div class="text-secondary">{{ summaries[id] }}</div>
+            </div>
+            <div class="col-auto">
+                <a href="#" data-bs-toggle="modal" data-bs-target="#settings-{{ id }}"
+                   aria-label="Change {{ title | lower }} settings">Change</a>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+<div class="card">
+    <div class="card-header"><h2 class="card-title">Settings</h2></div>
+    <div class="list-group list-group-flush">
+        {{ row("suggestions", "Suggestions") }}
+        {{ row("resolved", "Resolved suggestions") }}
+        {{ row("queue", "Queue") }}
+        {{ row("messages", "Messages and language") }}
+    </div>
+</div>

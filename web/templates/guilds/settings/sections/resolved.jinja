@@ -1,0 +1,20 @@
+{#-
+  The "Resolved suggestions" popup: where resolved Suggestions go, as in the
+  bot's /configure guild menu. Saved with the controller's "resolved" list.
+
+    guild_config      GuildConfigs
+    channel_options   [(id, "#name"), ...] the guild's text channels
+    guild_id          for the save URL
+-#}
+{% import "guilds/settings/fields.jinja" as fields with context %}
+{% call fields.popup("resolved", "Resolved suggestions", "What happens when a moderator resolves a Suggestion.",
+                     url_for("guild_settings_save", guild_id=guild_id, section_id="resolved"),
+                     guild_config.last_modified_at.isoformat()) %}
+  {{ fields.switch("keep_logs", "Keep resolved suggestions in the channel", guild_config.keep_logs,
+                   "Off: they're moved to the log channel.") }}
+  {{ fields.channel("log_channel_id", "Log channel", guild_config.log_channel_id, channel_options,
+                    "Resolved Suggestions are moved here.") }}
+  {{ fields.switch("allow_anonymous_moderators", "Anonymous moderators",
+                   guild_config.allow_anonymous_moderators,
+                   "Moderators can hide their name when resolving or adding a note.") }}
+{% endcall %}

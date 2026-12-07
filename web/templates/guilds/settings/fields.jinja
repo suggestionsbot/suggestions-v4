@@ -1,0 +1,196 @@
+{#-
+  Settings popup building blocks. Plain Jinja: no custom filters or globals.
+
+      {% import "guilds/settings/fields.jinja" as fields with context %}
+
+  A popup is a {% call fields.popup(...) %} block holding one macro per
+  setting, in the order shown. Field ids are "setting-<column>", and columns
+  are unique across popups, so ids don't clash on the guild page.
+
+  The controller's hard-coded lists (web/controllers/guilds_controller.py)
+  say how each posted value is read back; keep the two in step. Without
+  JavaScript: Tabler's data-bs-toggle / data-bs-dismiss open and close the
+  popup, and Cancel / ✕ are reset buttons so closing discards edits.
+
+  Needs from the page: csrf_input, and (for prefix) split_prefix.
+-#}
+
+{#- The popup itself. version: the row's last_modified_at.isoformat(), so a save
+    is refused if the row changed since the page loaded (for example in Discord).
+    locked: Premium settings without Premium; shown, but can't be changed. -#}
+{%- macro popup(id, title, description, action, version, locked=false) -%}
+    <div class="modal fade" id="settings-{{ id }}" tabindex="-1"
+         aria-labelledby="settings-{{ id }}-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
+            <form class="modal-content" method="POST" action="{{ action }}">
+                {{ csrf_input | safe }}
+                <input type="hidden" name="version" value="{{ version }}">
+
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title" id="settings-{{ id }}-title">{{ title }}</h2>
+                        <div class="text-secondary">{{ description }}</div>
+                    </div>
+                    <button type="reset" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body">
+                    {% if locked %}
+                        <div class="alert alert-info" role="note">
+                            <div class="alert-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="icon alert-icon" viewBox="0 0 24 24"
+                                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                     stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"></path>
+                                    <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"></path>
+                                    <path d="M8 11v-4a4 4 0 1 1 8 0v4"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h4 class="alert-heading">These settings need Premium</h4>
+                                <div class="alert-description">Assign a Guild Token to this Guild to change them.</div>
+                            </div>
+                        </div>
+                    {% endif %}
+                    <fieldset class="list-group" {% if locked %}disabled{% endif %}>
+                        {{ caller() }}
+                    </fieldset>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="reset" class="btn" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" {% if locked %}disabled{% endif %}>Save changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+{%- endmacro -%}
+
+{#- On/off. Sends "on" when ticked and nothing when not, as browsers do. -#}
+{%- macro switch(key, label, on, hint="") -%}
+    <div class="list-group-item">
+        <label class="row g-3 align-items-start mb-0">
+    <span class="col">
+      <span class="d-block fw-medium">{{ label }}</span>
+        {% if hint %}<span class="text-secondary">{{ hint }}</span>{% endif %}
+    </span>
+            <span class="col-auto">
+      <span class="form-check form-check-single form-switch m-0">
+        <input class="form-check-input" type="checkbox" name="{{ key }}" value="on" {% if on %}checked{% endif %}>
+      </span>
+    </span>
+        </label>
+    </div>
+{%- endmacro -%}
+
+{#- A label, the control from caller(), and its hint. -#}
+{%- macro _field(key, label, hint) -%}
+    <div class="list-group-item">
+        <label class="form-label" for="setting-{{ key }}">{{ label }}</label>
+        {{ caller() }}
+        {% if hint %}
+            <div class="form-hint" id="setting-{{ key }}-hint">{{ hint }}</div>{% endif %}
+    </div>
+{%- endmacro -%}
+
+{#- One of options [(value, label), ...]. A saved value that isn't listed (a deleted
+    channel, or Discord didn't answer) stays selected, so saving keeps it.
+    none_label: adds a blank choice that saves NULL. -#}
+{%- macro select(key, label, current, options, hint="", none_label=none, saved_label="Saved value") -%}
+    {% call _field(key, label, hint) %}
+        <select class="form-select" id="setting-{{ key }}" name="{{ key }}"
+                {% if hint %}aria-describedby="setting-{{ key }}-hint"{% endif %}>
+            {% if none_label or current is none %}
+                <option value="" {% if current is none %}selected{% endif %}>{{ none_label or "Choose…" }}</option>
+            {% endif %}
+            {% if current is not none and current not in options | map("first") | list %}
+                <option value="{{ current }}" selected>{{ saved_label }} ({{ current }})</option>
+            {% endif %}
+            {% for value, text in options %}
+                <option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+        </select>
+    {% endcall %}
+{%- endmacro -%}
+
+{#- One of the guild's text channels: channels [(id, "#name"), ...]. As in the
+    bot, a channel can be changed but not cleared: "Choose…" shows only while
+    none is set. none_label: a blank choice with a meaning of its own (the queue's
+    "None" turns the queue off, keeping the channel saved, as the bot does). -#}
+{%- macro channel(key, label, current, channels, hint="", none_label=none) -%}
+    {{ select(key, label, current, channels, hint, none_label=none_label, saved_label="Saved channel") }}
+{%- endmacro -%}
+
+{#- Free text. Blank saves NULL (shown as the placeholder). -#}
+{%- macro text(key, label, current, hint="", max_length=100, placeholder="Default") -%}
+    {% call _field(key, label, hint) %}
+        <input class="form-control" type="text" id="setting-{{ key }}" name="{{ key }}"
+               maxlength="{{ max_length }}" value="{{ current or '' }}" placeholder="{{ placeholder }}"
+               {% if hint %}aria-describedby="setting-{{ key }}-hint"{% endif %}>
+    {% endcall %}
+{%- endmacro -%}
+
+{#- A whole number. No min/max: a value the bot allows outside the save's limits
+    must still save unchanged. -#}
+{%- macro number(key, label, current, hint="") -%}
+    {% call _field(key, label, hint) %}
+        <input class="form-control" type="number" id="setting-{{ key }}" name="{{ key }}"
+               value="{{ current if current is not none }}" placeholder="Default"
+               {% if hint %}aria-describedby="setting-{{ key }}-hint"{% endif %}>
+    {% endcall %}
+{%- endmacro -%}
+
+{#- A message prefix as the bot's prefix form has it: text, plus roles to ping.
+    roles [(id, "@name"), ...], highest first. Each ticked role sends its id as
+    "<key>_roles"; the save checks the limit of 15. -#}
+{%- macro prefix(key, label, current, roles, hint="", max_length=150) -%}
+    {% set text, picked = split_prefix(current) %}
+    <div class="list-group-item">
+        <label class="form-label" for="setting-{{ key }}">{{ label }}</label>
+        {% if "\n" in text %}
+            {# The bot's box is one line, but keep line breaks a saved prefix already has. #}
+            <textarea class="form-control" id="setting-{{ key }}" name="{{ key }}" rows="3"
+                      {% if hint %}aria-describedby="setting-{{ key }}-hint"{% endif %}>{{ text }}</textarea>
+        {% else %}
+            <input class="form-control" type="text" id="setting-{{ key }}" name="{{ key }}"
+                   maxlength="{{ max_length }}" value="{{ text }}" placeholder="No prefix"
+                   {% if hint %}aria-describedby="setting-{{ key }}-hint"{% endif %}>
+        {% endif %}
+        {% if hint %}
+            <div class="form-hint" id="setting-{{ key }}-hint">{{ hint }}</div>{% endif %}
+
+        <div class="form-label mt-3" id="setting-{{ key }}-roles-label">Roles to ping</div>
+        {# Tabler's select group: each role is a checkbox shown as a toggle pill. #}
+        <div class="form-selectgroup" role="group"
+             aria-labelledby="setting-{{ key }}-roles-label" aria-describedby="setting-{{ key }}-roles-hint">
+            {% set listed = roles | map("first") | list %}
+            {% for role_id in picked | unique if role_id not in listed %}
+                {# Saved but not listed (deleted, or Discord didn't answer): keep it picked. #}
+                <label class="form-selectgroup-item">
+                    <input class="form-selectgroup-input" type="checkbox" name="{{ key }}_roles"
+                           value="{{ role_id }}" checked>
+                    <span class="form-selectgroup-label">Saved role ({{ role_id }})</span>
+                </label>
+            {% endfor %}
+            {% for value, name in roles | sort(attribute="1", case_sensitive=false) %}
+                <label class="form-selectgroup-item">
+                    <input class="form-selectgroup-input" type="checkbox" name="{{ key }}_roles"
+                           value="{{ value }}" {% if value in picked %}checked{% endif %}>
+                    <span class="form-selectgroup-label">{{ name }}</span>
+                </label>
+            {% else %}
+                {% if not picked %}<span class="text-secondary">No roles to show.</span>{% endif %}
+            {% endfor %}
+        </div>
+        <div class="form-hint" id="setting-{{ key }}-roles-hint">Up to 15.</div>
+    </div>
+{%- endmacro -%}
+
+{#- A setting that's only in Discord: say where, rather than leave it out. -#}
+{%- macro note(heading, text) -%}
+    <div class="list-group-item">
+        <div class="fw-medium">{{ heading }}</div>
+        <div class="text-secondary">{{ text }}</div>
+    </div>
+{%- endmacro -%}

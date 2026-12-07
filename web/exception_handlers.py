@@ -6,6 +6,7 @@ from litestar.exceptions import (
     NotFoundException,
     PermissionDeniedException,
 )
+from httpx_oauth.exceptions import GetProfileError
 from litestar.response import Redirect, Response
 from opentelemetry.trace import StatusCode, Status
 from pydantic import BaseModel, Field
@@ -85,6 +86,28 @@ def handle_500(request: Request, exc: InternalServerException) -> Response:
             request.scope["user"] = None  # Needs something
 
     return html_template("codes/500.jinja", status_code=500)
+
+
+def handle_discord_being_unavailable(request: Request, exc: GetProfileError) -> Response:
+    """Discord refused or failed a call for the user's data, rate limits included."""
+    status = exc.response.status_code if exc.response is not None else None
+    logger.warning(
+        "Discord answered %s for a request",
+        status,
+        extra={"discord.status_code": status, "discord.request.url": str(request.url)},
+    )
+    if is_api_route(request):
+        return Response(
+            APIErrorModel(
+                status_code=503, detail="Discord didn't respond", extra={}
+            ).model_dump_json(),
+            status_code=503,
+        )
+
+    if "user" not in request.scope:
+        request.scope["user"] = None  # Needs something
+
+    return html_template("codes/discord_503.jinja", status_code=503)
 
 
 def handle_404(request: Request, exc: NotFoundException) -> Response:

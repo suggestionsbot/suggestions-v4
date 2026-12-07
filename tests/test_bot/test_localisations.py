@@ -69,3 +69,14 @@ def test_strings_fit_discord_limits(localisation: Localisation):
             ) and key.endswith(".title")
             if is_modal_label or key.endswith(".modal_title"):
                 assert len(value) <= 45, where  # noqa: PLR2004
+
+
+def test_cooldown_cap_message(localisation: Localisation) -> None:
+    from shared.tables.premium_guild_config import MAX_COOLDOWN_AMOUNT
+
+    message = localisation.get_localized_string(
+        "menus.guild_configuration.premium_menu.responses.cooldown_too_high",
+        hikari.Locale.FR,  # not translated yet: falls back to English
+        extras={"MAX": MAX_COOLDOWN_AMOUNT},
+    )
+    assert message == f"The cooldown amount can be at most {MAX_COOLDOWN_AMOUNT}."
