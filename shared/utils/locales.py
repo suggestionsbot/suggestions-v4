@@ -1,3 +1,16 @@
+# The languages a guild can pick for its public messages: the ones with
+# translations. Shared by the bot's /configure menu and the web dashboard.
+GUILD_LANGUAGES: dict[str, str] = {
+    "Danish": "da",
+    "English, UK": "en-GB",
+    "English, US": "en-US",
+    "French": "fr",
+    "German": "de",
+    "Portuguese, Brazilian": "pt-BR",
+    "Spanish": "es-ES",
+}
+
+
 def language_as_word(language_code: str) -> str:
     return {
         "bg": "Bulgarian",

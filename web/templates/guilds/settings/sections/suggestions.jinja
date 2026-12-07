@@ -1,0 +1,30 @@
+{#-
+  The "Suggestions" popup: the first container of the bot's /configure guild menu.
+  Saved by guild_settings_save with the controller's "suggestions" list.
+
+    guild_config      GuildConfigs, with .premium
+    channel_options   [(id, "#name"), ...] the guild's text channels
+    guild_id          for the save URL
+-#}
+{% import "guilds/settings/fields.jinja" as fields with context %}
+{% call fields.popup("suggestions", "Suggestions", "Where Suggestions go and what members can do.",
+                     url_for("guild_settings_save", guild_id=guild_id, section_id="suggestions"),
+                     guild_config.last_modified_at.isoformat()) %}
+  {{ fields.channel("suggestions_channel_id", "Suggestions channel",
+                    guild_config.suggestions_channel_id, channel_options) }}
+  {{ fields.switch("threads_for_suggestions", "Create a thread for each Suggestion",
+                   guild_config.threads_for_suggestions) }}
+  {{ fields.switch("auto_archive_threads", "Archive threads when resolved",
+                   guild_config.auto_archive_threads) }}
+  {{ fields.switch("ping_on_thread_creation", "Ping the author in the thread",
+                   guild_config.ping_on_thread_creation) }}
+  {{ fields.switch("can_have_anonymous_suggestions", "Anonymous suggestions",
+                   guild_config.can_have_anonymous_suggestions,
+                   "Members can post without showing their name.") }}
+  {{ fields.switch("can_have_images_in_suggestions", "Images in suggestions",
+                   guild_config.can_have_images_in_suggestions,
+                   "Members can attach an image to their Suggestion.") }}
+  {{ fields.switch("allow_neutral_votes", "Neutral votes", guild_config.allow_neutral_votes,
+                   "Add a neutral option alongside up and down votes.") }}
+  {{ fields.note("Suggestion button", "Send and configure it in Discord with /configure guild.") }}
+{% endcall %}

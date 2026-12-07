@@ -8,6 +8,7 @@ import humanize
 import jinja2
 import litestar_saq
 from dotenv import load_dotenv
+from httpx_oauth.exceptions import GetProfileError
 from litestar import Litestar, asgi, Request
 from litestar.config.cors import CORSConfig
 from litestar.config.csrf import CSRFConfig
@@ -54,13 +55,20 @@ from web.controllers import (
 )
 from web.discord_markdown import render as render_markdown
 from web.controllers.api import APIAlertController, APIAuthTokenController
-from web.endpoints import home, send_update, send_update_test, send_update_for_real
+from web.endpoints import (
+    favicon,
+    home,
+    send_update,
+    send_update_test,
+    send_update_for_real,
+)
 from web.exception_handlers import (
     redirect_for_auth,
     RedirectForAuth,
     handle_500,
     handle_404,
     handle_403,
+    handle_discord_being_unavailable,
 )
 from web.filters import format_datetime, precise_delta, safe_get_flashes
 from web.middleware import EnsureAuth, EnsureAdmin
@@ -91,9 +99,15 @@ async def configure_rest_client_close():
 
 
 async def open_database_connection_pool():
+    # Under pytest-xdist every worker runs its own app, and asyncpg pools hold
+    # 10 connections by default: keep test pools small so a parallel run stays
+    # under Postgres' connection limit (100 by default).
+    pool_size = (
+        {"min_size": 1, "max_size": 2} if "PYTEST_CURRENT_TEST" in os.environ else {}
+    )
     try:
         engine = engine_finder()
-        await engine.start_connection_pool()
+        await engine.start_connection_pool(**pool_size)
     except Exception:
         print("Unable to connect to the database")
 
@@ -326,6 +340,7 @@ exception_handlers: dict[Any, Any] = {
     RedirectForAuth: redirect_for_auth,
     NotFoundException: handle_404,
     PermissionDeniedException: handle_403,
+    GetProfileError: handle_discord_being_unavailable,
 }
 if IS_PRODUCTION:
     exception_handlers[HTTP_500_INTERNAL_SERVER_ERROR] = handle_500
@@ -333,6 +348,7 @@ if IS_PRODUCTION:
 routes = [
     admin,
     home,
+    favicon,
     send_update,
     send_update_test,
     send_update_for_real,

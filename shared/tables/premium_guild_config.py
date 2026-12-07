@@ -7,6 +7,10 @@ from piccolo.table import Table
 
 from shared.tables.mixins import AuditMixin
 
+# The most /suggest uses a custom cooldown allows per period, in the bot's
+# Premium menu and on the dashboard alike.
+MAX_COOLDOWN_AMOUNT = 1000
+
 
 class CooldownPeriod(str, Enum):
     Hour = "Hour"

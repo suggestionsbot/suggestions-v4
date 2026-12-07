@@ -1,0 +1,22 @@
+{#-
+  The "Messages and language" popup, as the bot's /configure guild menu.
+  Saved with the controller's "messages" list.
+
+    guild_config      GuildConfigs
+    channel_options   [(id, "#name"), ...] the guild's text channels
+    languages         [(code, name), ...] the bot's languages (GUILD_LANGUAGES)
+    guild_id          for the save URL
+-#}
+{% import "guilds/settings/fields.jinja" as fields with context %}
+{% call fields.popup("messages", "Messages and language", "What the bot sends and the language it uses.",
+                     url_for("guild_settings_save", guild_id=guild_id, section_id="messages"),
+                     guild_config.last_modified_at.isoformat()) %}
+  {#- Stored as "disabled", shown as "on". -#}
+  {{ fields.switch("generic_dm_messages_disabled", "Send DMs to members",
+                   not guild_config.generic_dm_messages_disabled,
+                   "Tell members when their Suggestion is created or resolved.") }}
+  {{ fields.select("primary_language_raw", "Language", guild_config.primary_language_raw, languages,
+                   "Used for messages everyone can see.") }}
+  {{ fields.channel("update_channel_id", "Bot updates channel", guild_config.update_channel_id,
+                    channel_options, "News about new features and languages.") }}
+{% endcall %}

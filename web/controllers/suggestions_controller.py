@@ -14,7 +14,7 @@ from bot.utils.users import fetch_user_avatar
 from shared.tables import Suggestions, QueuedSuggestions, QueuedSuggestionStateEnum
 from shared.tables.suggestion import SuggestionStateEnum
 from web import constants
-from web.guards import ensure_user_is_in_guild
+from web.guards import ensure_guild_id_is_digits, ensure_user_is_in_guild
 from web.middleware import EnsureAuth
 from web.tables import OAuthEntry
 from web.util import html_template
@@ -123,6 +123,7 @@ class SuggestionController(Controller):
     middleware = [EnsureAuth]  # noqa: RUF012
     include_in_schema = False
     path = "/guilds/{guild_id:int}"
+    guards = [ensure_guild_id_is_digits]  # noqa: RUF012
 
     @get(
         path="/suggestions/{sid:str}",

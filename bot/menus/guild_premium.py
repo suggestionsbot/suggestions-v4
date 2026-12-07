@@ -23,7 +23,7 @@ from bot import utils
 from bot.constants import ENABLE_CUSTOM_NAME_AND_AVATARS, IS_CUSTOM_BOT
 from bot.localisation import Localisation
 from shared.tables import GuildConfigs, UserConfigs, SuggestionsVoteTypeEnum
-from shared.tables.premium_guild_config import CooldownPeriod
+from shared.tables.premium_guild_config import MAX_COOLDOWN_AMOUNT, CooldownPeriod
 
 log = logging.getLogger(__name__)
 
@@ -148,11 +148,22 @@ class GuildPremiumMenu:
 
         elif id_data == "custom_cooldowns":
             amount: str = cast("str", cls.extract_value(event, "amount"))
-            if not amount.isdigit():
+            # isdigit() lets "²" through, which int() then can't read.
+            if not (amount.isascii() and amount.isdecimal()):
                 await ctx.respond(
                     localisations.get_localized_string(
                         "menus.guild_configuration.premium_menu.responses.must_be_numeric",
                         user_config.primary_language,
+                    )
+                )
+                return
+
+            if int(amount) > MAX_COOLDOWN_AMOUNT:
+                await ctx.respond(
+                    localisations.get_localized_string(
+                        "menus.guild_configuration.premium_menu.responses.cooldown_too_high",
+                        user_config.primary_language,
+                        extras={"MAX": MAX_COOLDOWN_AMOUNT},
                     )
                 )
                 return
@@ -458,7 +469,7 @@ class GuildPremiumMenu:
                     style=hikari.TextInputStyle.SHORT,
                     required=True,
                     min_length=1,
-                    max_length=10,
+                    max_length=len(str(MAX_COOLDOWN_AMOUNT)),
                 ),
             ),
             hikari.impl.LabelComponentBuilder(

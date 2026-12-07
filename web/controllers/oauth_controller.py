@@ -1,4 +1,5 @@
 from web.constants import CUSTOMS_SECRET_PATH
+import asyncio
 import logging
 import secrets
 from datetime import timedelta
@@ -6,6 +7,7 @@ from typing import Annotated, Any, cast
 
 import commons
 import hikari
+import httpx
 import orjson
 from httpx_oauth.clients.discord import DiscordOAuth2
 from httpx_oauth.exceptions import GetProfileError
@@ -24,6 +26,8 @@ from web.util.table_mixins import utc_now
 
 logger = logging.getLogger(__name__)
 CACHE_TYPES = bool | dict | int | list
+# Longest Discord rate limit to wait out rather than show the member an error.
+MAX_RETRY_AFTER_SECONDS = 3
 
 
 # noinspection PyMethodMayBeStatic
@@ -130,17 +134,27 @@ class DiscordOAuth(DiscordOAuth2):
             await self.cache_set(cache_key, result)
         return result
 
-    async def get_user_guilds(self, token, *, user_id: int) -> list[dict[str, Any]]:
+    async def get_user_guilds(
+        self, token, *, user_id: int
+    ) -> bool | dict[Any, Any] | int | list[Any] | list[dict[str, Any]]:
         cache_key = f"OAuth:list_of_user_guilds:{user_id}"
         data = await self.cache_get(cache_key)
         if data:
             return data
 
         async with self.get_httpx_client() as client:
-            response = await client.get(
-                "https://discord.com/api/v10/users/@me/guilds",
-                headers={**self.request_headers, "Authorization": f"Bearer {token}"},
-            )
+            for attempt in range(2):
+                response = await client.get(
+                    "https://discord.com/api/v10/users/@me/guilds",
+                    headers={**self.request_headers, "Authorization": f"Bearer {token}"},
+                )
+                # This route allows about one request a second per user, so pages
+                # loaded together can be told to wait: do, once, if it's brief.
+                wait = calculate_retry_after(response)
+                if attempt or wait is None:
+                    break
+
+                await asyncio.sleep(wait)
 
             if response.status_code >= 400:
                 raise GetProfileError(response=response)
@@ -151,6 +165,19 @@ class DiscordOAuth(DiscordOAuth2):
             )
             await self.cache_set(cache_key, data)
             return data
+
+
+def calculate_retry_after(response: httpx.Response) -> float | None:
+    """Seconds Discord asks us to wait before retrying, if a brief rate limit."""
+    if response.status_code != 429:  # noqa: PLR2004 -- Too Many Requests
+        return None
+
+    try:
+        wait = float(response.json()["retry_after"])
+    except (ValueError, KeyError, TypeError):  # not Discord's JSON: Cloudflare's, say
+        return None
+
+    return wait if 0 <= wait <= MAX_RETRY_AFTER_SECONDS else None
 
 
 DISCORD_OAUTH = DiscordOAuth(
@@ -233,11 +260,7 @@ class OAuthController(Controller):
             .first()
         )
         user_already_exists: bool = await Users.exists().where(Users.email == email)  # type: ignore
-        if (
-            user_already_exists
-            and oauth_entry is not None
-            and oauth_entry.user is None
-        ):
+        if user_already_exists and oauth_entry is not None and oauth_entry.user is None:
             alert(
                 request,
                 "Looks like that user already exists and authenticates via "

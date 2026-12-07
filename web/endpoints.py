@@ -14,6 +14,11 @@ async def home(request: Request) -> Template:
     return html_template("home.jinja", {"title": "Landing page"})
 
 
+@get(path="/favicon.ico", include_in_schema=False)
+async def favicon() -> Redirect:
+    return Redirect("/static/favicon.ico", status_code=301)
+
+
 @get(
     path="/mock/link_oauth_accounts",
     name="link_oauth_accounts",

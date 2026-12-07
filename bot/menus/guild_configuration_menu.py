@@ -14,7 +14,7 @@ from bot.exceptions import SuggestionException
 from bot.localisation import Localisation
 from shared.tables import GuildConfigs, UserConfigs, SuggestionButtons
 from shared.utils import configs, get_cached_interaction_id
-from shared.utils.locales import language_as_word
+from shared.utils.locales import GUILD_LANGUAGES, language_as_word
 from web import constants as t_constants
 from bot.menus.guild_premium import GuildPremiumMenu
 import contextlib
@@ -1319,15 +1319,7 @@ class GuildConfigurationMenus:
                                         value=v,
                                         is_default=guild_config.primary_language_raw == v,
                                     )
-                                    for k, v in {
-                                        "Danish": "da",
-                                        "English, UK": "en-GB",
-                                        "English, US": "en-US",
-                                        "French": "fr",
-                                        "German": "de",
-                                        "Portuguese, Brazilian": "pt-BR",
-                                        "Spanish": "es-ES",
-                                    }.items()
+                                    for k, v in GUILD_LANGUAGES.items()
                                 ],
                                 min_values=1,
                                 max_values=1,

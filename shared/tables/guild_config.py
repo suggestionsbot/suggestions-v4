@@ -159,6 +159,19 @@ class GuildConfigs(AuditMixin, Table):
         """Return the language as a Locale, str if the locale enum value doesn't exist."""
         return hikari.Locale(self.primary_language_raw)
 
+    @property
+    def queue_is_virtual(self) -> bool:
+        """Is the guild currently using a virtual queue?"""
+        return bool(self.uses_suggestion_queue and self.virtual_suggestions_queue)
+
+    @property
+    def queue_channel(self) -> int | None:
+        """The channel queued Suggestions are posted to if set."""
+        if self.uses_suggestion_queue and not self.virtual_suggestions_queue:
+            return self.queued_suggestion_channel_id
+
+        return None
+
     async def get_voting_emojis(
         self,
     ) -> tuple[
