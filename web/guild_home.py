@@ -205,11 +205,6 @@ class AttentionItem:
 
 
 # The settings popup that fixes each problem (web/templates/guilds/settings/sections/).
-SETUP_POPUPS = {
-    "suggestions_channel": "suggestions",
-    "log_channel": "resolved",
-    "queue_channel": "queue",
-}
 CHANNEL_POPUPS = {
     "suggestions_channel_id": "suggestions",
     "log_channel_id": "resolved",
@@ -255,7 +250,7 @@ async def attention_items(
         AttentionItem(
             *SETUP_PROBLEMS[key],
             "Choose channel",
-            section=SETUP_POPUPS[key],
+            section=CHANNEL_POPUPS[key],
             is_setup=True,
         )
         for key in sorted(get_setup_problems(gc), key=list(SETUP_PROBLEMS).index)

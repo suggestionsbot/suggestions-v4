@@ -259,17 +259,13 @@ def link_columns_like_the_bot(
 # Shown in "Needs attention" and as save errors.
 
 SETUP_PROBLEMS = {
-    "suggestions_channel": (
+    "suggestions_channel_id": (
         "No suggestions channel",
         "Members can't post Suggestions until you choose one.",
     ),
-    "log_channel": (
+    "log_channel_id": (
         "No log channel",
         "Choose one, or keep resolved Suggestions in the suggestions channel.",
-    ),
-    "queue_channel": (
-        "No queue channel",
-        "Choose one, or review queued Suggestions with /queue view.",
     ),
 }
 
@@ -282,13 +278,9 @@ def get_setup_problems(
     def get(column: str) -> object:
         return (changes or {}).get(column, getattr(guild_config, column))
 
-    queue_in_channel = get("uses_suggestion_queue") and not get(
-        "virtual_suggestions_queue"
-    )
     checks = {
-        "suggestions_channel": get("suggestions_channel_id") is None,
-        "log_channel": not get("keep_logs") and get("log_channel_id") is None,
-        "queue_channel": queue_in_channel and get("queued_suggestion_channel_id") is None,
+        "suggestions_channel_id": get("suggestions_channel_id") is None,
+        "log_channel_id": not get("keep_logs") and get("log_channel_id") is None,
     }
     return {key for key, failed in checks.items() if failed}
 
