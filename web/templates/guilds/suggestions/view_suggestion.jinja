@@ -10,6 +10,17 @@
                 <div class="container-xl">
                     <div class="row g-2 align-items-center">
                         <div class="col">
+                            <a class="d-inline-flex align-items-center gap-1 mb-2 small" href="{{ list_url }}">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-1" viewBox="0 0 24 24"
+                                     fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                     stroke-linejoin="round"
+                                     aria-hidden="true">
+                                    <path d="M5 12l14 0"></path>
+                                    <path d="M5 12l6 6"></path>
+                                    <path d="M5 12l6 -6"></path>
+                                </svg>
+                                Back to suggestions</a>
                             <div class="page-pretitle" aria-hidden="true">Suggestion</div>
                             <h2 class="page-title" id="suggestion-title">
                                 <span class="visually-hidden">Suggestion </span><span
@@ -18,11 +29,33 @@
                             {#- State as text, not just the embed's colour bar (WCAG 1.4.1). -#}
                             <span class="dc-state dc-state-{{ suggestion.state.value|lower }} mt-2">{{ suggestion.state.value }}</span>
                         </div>
-                        {% if suggestion.message_id and suggestion.channel_id %}
+                        {% set in_discord = suggestion.message_id and suggestion.channel_id %}
+                        {% if manage_url or in_discord %}
                             <div class="col-auto ms-auto">
-                                <a class="btn btn-primary" href="{{ suggestion.message_jump_link }}"
-                                   target="_blank" rel="noopener noreferrer">View in Discord<span
-                                        class="visually-hidden"> (opens in a new tab)</span></a>
+                                <div class="btn-list">
+                                    {#- Moderators only: opens it in the suggestion list's side panel. -#}
+                                    {% if manage_url %}
+                                        <a class="btn" href="{{ manage_url }}">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                                 viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path
+                                                        stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                <path
+                                                        d="M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1"></path>
+                                                <path
+                                                        d="M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415z"></path>
+                                                <path
+                                                        d="M16 5l3 3"></path>
+                                            </svg>
+                                            Manage<span class="visually-hidden"> {{ suggestion.sID }}</span></a>
+                                    {% endif %}
+                                    {% if in_discord %}
+                                        <a class="btn btn-primary" href="{{ suggestion.message_jump_link }}"
+                                           target="_blank" rel="noopener noreferrer">View in Discord<span
+                                                class="visually-hidden"> (opens in a new tab)</span></a>
+                                    {% endif %}
+                                </div>
                             </div>
                         {% endif %}
                     </div>

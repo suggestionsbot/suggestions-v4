@@ -1,0 +1,78 @@
+{# The newest few suggestions (web/util/suggestion_list.py guild_home_suggestions).
+   Rows are the suggestion list's own (guilds/suggestions/macros.jinja). A row opens
+   the suggestion's page, or for managers the list with it open in the side panel,
+   ready to resolve. The tabs are plain links, so this works without JS. #}
+{% import "guilds/suggestions/macros.jinja" as sl with context %}
+{% set page = suggestions_page %}
+{% set list_url = url_for('list_suggestions', guild_id=guild_id) %}
+<section class="card" id="suggestions" aria-labelledby="suggestions-heading">
+    <div class="card-header flex-wrap gap-2">
+        <div class="me-auto">
+            <h2 class="card-title" id="suggestions-heading">Suggestions</h2>
+            <div class="text-secondary small">
+                {%- if suggestions_tab == 'mine' -%}
+                    {{ page.all_count }} by you · {{ suggestions_pending }} pending
+                {%- else -%}
+                    {{ page.all_count }} total · {{ suggestions_pending }} pending
+                {%- endif -%}
+            </div>
+        </div>
+        <nav class="nav nav-segmented" aria-label="Which suggestions to show">
+            {% for value, label in suggestions_tabs.items() %}
+                <a class="nav-link{% if value == suggestions_tab %} active{% endif %}"
+                   href="?suggestions={{ value }}#suggestions"
+                        {%- if value == suggestions_tab %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+
+    {% if page.rows %}
+        {% call sl.table({"recent": "Newest suggestions", "pending": "Newest pending suggestions",
+                          "mine": "Your newest suggestions"}[suggestions_tab]) %}
+            {% for row in page.rows %}
+                {%- if can_manage %}
+                    {{ sl.row(row, suggestions_filters.url(list_url, selected=row.sid) ~ "#actions") }}
+                {%- else %}
+                    {{ sl.row(row, url_for('view_suggestion', guild_id=guild_id, sid=row.sid)) }}
+                {%- endif %}
+            {% endfor %}
+        {% endcall %}
+        <div class="card-footer d-flex flex-wrap align-items-center gap-2 py-2">
+            <span class="text-secondary small me-auto">Changes made in Discord can take up to 30 seconds to show here.</span>
+            <a class="fw-medium d-inline-flex align-items-center gap-1"
+               href="{{ list_url }}{% if suggestions_list_query %}?{{ suggestions_list_query }}{% endif %}">
+                {%- if suggestions_tab == 'pending' -%}
+                    View all {{ page.total }} pending suggestions
+                {%- elif suggestions_tab == 'mine' -%}
+                    View all {{ page.total }} of yours
+                {%- else -%}
+                    View all {{ page.all_count }} suggestions
+                {%- endif -%}
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-1" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <path d="M5 12l14 0"></path>
+                    <path d="M13 18l6 -6"></path>
+                    <path d="M13 6l6 6"></path>
+                </svg>
+            </a>
+        </div>
+    {% else %}
+        <div class="empty py-5">
+            <p class="empty-title">
+                {%- if suggestions_tab == 'mine' %}You haven't made any suggestions yet
+                {%- elif suggestions_tab == 'pending' and page.all_count %}Nothing is pending
+                {%- else %}No suggestions yet{% endif -%}
+            </p>
+            <p class="empty-subtitle text-secondary">
+                {%- if suggestions_tab == 'pending' and page.all_count -%}
+                    Every suggestion has been resolved.
+                {%- elif suggestions_tab == 'mine' -%}
+                    Run <code>/suggest</code> in the server to make one.
+                {%- else -%}
+                    Run <code>/suggest</code> in the server to make the first one.
+                {%- endif -%}
+            </p>
+        </div>
+    {% endif %}
+</section>
