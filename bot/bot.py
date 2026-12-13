@@ -282,7 +282,6 @@ async def create_bot(  # noqa: PLR0915, C901
                         anonymously,
                         SuggestionStateEnum(resolution_state_raw),
                         ctx,
-                        guild_config,
                         user_config,
                         LOCALISATIONS,
                     )

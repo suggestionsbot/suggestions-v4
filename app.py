@@ -276,6 +276,20 @@ cors_config = CORSConfig(
     allow_methods=[],
     allow_credentials=False,
 )
+# Litestar searches for these anywhere in the path, so each is one regex that
+# starts at the path's beginning and ends at a segment boundary. Unanchored,
+# "/api" would also match /guilds/1/suggestions/api12-x/resolve (suggestion ids
+# are random letters and digits) and skip CSRF there.
+CSRF_EXCLUDE = (
+    r"^/(?:"
+    r"admin(?:/|$)"  # Piccolo admin handles its own
+    r"|auth(?:/|$)"  # Piccolo auth handles its own
+    r"|stripe/webhook/?$"  # We check the webhook secret
+    r"|api(?:/|$)"  # It's managed via tokens, not cookies, so is fine
+    r")"
+)
+RATE_LIMIT_EXCLUDE = r"^/(?:docs|admin|api)(?:/|$)|^/stripe/webhook/?$"
+
 csrf_config = CSRFConfig(
     secret=constants.CSRF_TOKEN,
     # Aptly named so it doesnt clash
@@ -283,25 +297,12 @@ csrf_config = CSRFConfig(
     cookie_name="csrf_token",
     cookie_secure=constants.IS_PRODUCTION,
     cookie_httponly=constants.IS_PRODUCTION,
-    # Exclude routes Piccolo handles itself
-    exclude=[
-        "/admin/",
-        "/auth",
-        # We check the webhook secret
-        "/stripe/webhook",
-        # It's manged via Tokens not cookies so is fine
-        "/api",
-    ],
+    exclude=CSRF_EXCLUDE,
 )
 # noinspection PyTypeChecker
 rate_limit_config = RateLimitConfig(
     rate_limit=("second", 10),
-    exclude=[
-        "/docs",
-        "/admin/",
-        "/api",
-        "/stripe/webhook",
-    ],
+    exclude=RATE_LIMIT_EXCLUDE,
 )
 
 ENVIRONMENT = jinja2.Environment(

@@ -1,4 +1,3 @@
-import contextlib
 from bot.constants import MAX_CONTENT_LENGTH
 from bot.hooks import early_ephemeral_defer
 import io
@@ -12,6 +11,7 @@ import shared.utils
 from bot import constants, utils
 from bot.localisation import Localisation
 from bot.tables import MessageAddons, PossibleMessageAddons, CommandTypes, CommandInvokes
+from shared.tables.suggestion import ResolveOutcome
 from shared.tables import (
     GuildConfigs,
     UserConfigs,
@@ -19,7 +19,6 @@ from shared.tables import (
     SuggestionStateEnum,
     QueuedSuggestions,
 )
-from web.util.table_mixins import utc_now
 
 loader = lightbulb.Loader()
 logger = logging.getLogger(__name__)
@@ -56,27 +55,46 @@ async def notify_of_new_queue_resolution(
     )
 
 
-async def resolve_suggestion(  # noqa: PLR0915, PLR0912, C901
+async def get_message_addon(user_config: UserConfigs, apply_message_addon: bool) -> str:
+    if not apply_message_addon:
+        return ""
+
+    ma = await MessageAddons.get_message(
+        user_config,
+        hint=PossibleMessageAddons.LEGACY_RESOLUTION_COMMANDS,
+    )
+    if ma is None:
+        return ""
+
+    return "\n\n" + await ma.as_string()
+
+
+async def resolve_suggestion(
     suggestion: Suggestions,
     response: str | None,
     anonymously: bool,
     suggestion_state: SuggestionStateEnum,
     ctx: lightbulb.Context | lightbulb.components.MenuContext,
-    guild_config: GuildConfigs,
     user_config: UserConfigs,
     localisations: Localisation,
     apply_message_addon: bool = False,
 ) -> None:
-    logger.debug(
-        "Attempting to resolve suggestion %s",
-        suggestion.sID,
-        extra={
-            "suggestion.id": suggestion.sID,
-            "interaction.guild.id": guild_config.guild_id,
-        },
+    """Resolve via :meth:`Suggestions.resolve`, then reply to the moderator.
+
+    The web dashboard calls the same method.
+    """
+    result = await suggestion.resolve(
+        state=suggestion_state,
+        note=response,
+        anonymously=anonymously,
+        resolver_id=user_config.user_id,
+        resolver_display_name=ctx.user.display_name,
+        rest=ctx.client.rest,
+        localisations=localisations,
     )
-    content = io.StringIO()
-    if anonymously and not guild_config.allow_anonymous_moderators:
+    outcome = result.outcome
+
+    if outcome is ResolveOutcome.NOT_ALLOWED_ANONYMOUS:
         extra = {}
         if response is not None:
             extra["attachment"] = hikari.files.Bytes(
@@ -94,83 +112,17 @@ async def resolve_suggestion(  # noqa: PLR0915, PLR0912, C901
         )
         return
 
-    suggestion.state = suggestion_state
-    suggestion.resolved_at = utc_now()
-    suggestion.resolved_note = response
-    suggestion.resolved_by = user_config.user_id
-    suggestion.resolved_by_display_text = utils.generate_author_text(
-        ctx.user.display_name, ctx.user.id, is_anonymous=anonymously
-    )
-    await suggestion.save()
-
-    # Archive thread if required
-    if guild_config.auto_archive_threads and suggestion.thread_id:
-        try:
-            thread = await ctx.client.rest.fetch_channel(suggestion.thread_id)
-            thread = cast("hikari.GuildThreadChannel", thread)
-        except (hikari.NotFoundError, hikari.ForbiddenError):
-            # While not ideal, we ignore the error here as
-            # failing to archive a thread isn't a critical issue
-            # worth crashing on. Instead, pass this to the actual
-            # suggestion closing logic to handle more gracefully
-            #
-            # It'll likely still fail there but like, meh. Failing
-            # to find the thread here means technically the function worked
-            pass
-
-        else:
-            if not thread.is_archived and not thread.is_locked:
-                # Thread is not already archived or locked
-                with contextlib.suppress(hikari.NotFoundError, hikari.ForbiddenError):
-                    await thread.send(
-                        localisations.get_localized_string(
-                            "commands.resolve.responses.locking_thread",
-                            guild_config.primary_language,
-                        ),
-                    )
-
-                with contextlib.suppress(hikari.NotFoundError, hikari.ForbiddenError):
-                    await thread.edit(locked=True, archived=True)
-                    logger.debug(
-                        "Locked thread for suggestion %s",
-                        suggestion.sID,
-                        extra={
-                            "suggestion.id": suggestion.sID,
-                            "interaction.guild.id": guild_config.guild_id,
-                        },
-                    )
-
-    # Edit message inline with guild configuration
-    if guild_config.keep_logs:
-        # Simple! The Dream.
-        await suggestion.save()
-        await suggestion.queue_message_edit(exclude_buttons=True, as_resolved=True)
-        await suggestion.notify_users_of_resolution()
-        content.write(
-            localisations.get_localized_string(
-                "commands.resolve.responses.keep_logs_edit_soon",
-                user_config.primary_language,
-                extras={"SID": suggestion.sID},
-            ),
+    if outcome is ResolveOutcome.KEPT_LOGS:
+        content = localisations.get_localized_string(
+            "commands.resolve.responses.keep_logs_edit_soon",
+            user_config.primary_language,
+            extras={"SID": suggestion.sID},
         )
-        if (
-            apply_message_addon
-            and (
-                ma := await MessageAddons.get_message(
-                    user_config,
-                    hint=PossibleMessageAddons.LEGACY_RESOLUTION_COMMANDS,
-                )
-            )
-            is not None
-        ):
-            content.write("\n\n")
-            content.write(await ma.as_string())
-
-        await ctx.respond(content.getvalue())
+        content += await get_message_addon(user_config, apply_message_addon)
+        await ctx.respond(content)
         return
 
-    # Need to delete from the original channel and move to new one
-    if guild_config.log_channel_id is None:
+    if outcome is ResolveOutcome.NO_LOG_CHANNEL:
         await ctx.respond(
             localisations.get_localized_string(
                 "commands.resolve.responses.no_log_channel",
@@ -180,10 +132,7 @@ async def resolve_suggestion(  # noqa: PLR0915, PLR0912, C901
         )
         return
 
-    try:
-        log_channel = await ctx.client.rest.fetch_channel(guild_config.log_channel_id)
-        log_channel = cast("hikari.GuildTextChannel", log_channel)
-    except (hikari.NotFoundError, hikari.ForbiddenError):
+    if outcome is ResolveOutcome.CANT_GET_LOG_CHANNEL:
         await ctx.respond(
             localisations.get_localized_string(
                 "commands.resolve.responses.cant_get_log_channel",
@@ -193,79 +142,23 @@ async def resolve_suggestion(  # noqa: PLR0915, PLR0912, C901
         )
         return
 
-    try:
-        components = await suggestion.as_components(
-            guild_config=guild_config,
-            locale=guild_config.primary_language,
-            rest=ctx.client.rest,
-            localisations=localisations,
-            exclude_buttons=True,
-            as_resolved=True,
-        )
-        log_message = await log_channel.send(components=components)
-    except (hikari.NotFoundError, hikari.ForbiddenError):
+    # ResolveOutcome.MOVED_TO_LOG
+    if result.missing_suggestion_channel_perms:
         await ctx.respond(
             localisations.get_localized_string(
-                "commands.resolve.responses.cant_get_log_channel",
+                "commands.resolve.responses.missing_suggestion_channel_perms",
                 user_config.primary_language,
             ),
             ephemeral=True,
         )
-        return
 
-    try:
-        original_suggestion_message: hikari.Message | None = None
-        if suggestion.channel_id is not None and suggestion.message_id is not None:
-            original_suggestion_message: hikari.Message = (
-                await ctx.client.rest.fetch_message(
-                    suggestion.channel_id,
-                    suggestion.message_id,
-                )
-            )
-    except (hikari.NotFoundError, hikari.ForbiddenError):
-        # Looks like the original was deleted
-        # But eh thats fine as we can make our new log anyway
-        pass
-    else:
-        try:
-            if original_suggestion_message is not None:
-                await original_suggestion_message.delete()
-        except hikari.ForbiddenError:
-            await ctx.respond(
-                localisations.get_localized_string(
-                    "commands.resolve.responses.missing_suggestion_channel_perms",
-                    user_config.primary_language,
-                ),
-                ephemeral=True,
-            )
-
-    suggestion.channel_id = log_message.channel_id
-    suggestion.message_id = log_message.id
-    await guild_config.queue_sticky_button_edit(log_message.channel_id)
-    await suggestion.save()
-    await suggestion.notify_users_of_resolution()
-    content.write(
-        localisations.get_localized_string(
-            "commands.resolve.responses.resolved_immediately",
-            user_config.primary_language,
-            extras={"SID": suggestion.sID, "JUMP": suggestion.message_jump_link},
-        ),
+    content = localisations.get_localized_string(
+        "commands.resolve.responses.resolved_immediately",
+        user_config.primary_language,
+        extras={"SID": suggestion.sID, "JUMP": suggestion.message_jump_link},
     )
-    if (
-        apply_message_addon
-        and (
-            ma := await MessageAddons.get_message(
-                user_config,
-                hint=PossibleMessageAddons.LEGACY_RESOLUTION_COMMANDS,
-            )
-        )
-        is not None
-    ):
-        content.write("\n\n")
-        content.write(await ma.as_string())
-
-    await ctx.respond(content.getvalue(), ephemeral=True)
-    return
+    content += await get_message_addon(user_config, apply_message_addon)
+    await ctx.respond(content, ephemeral=True)
 
 
 async def autocomplete_callback(ctx: lightbulb.AutocompleteContext[str]) -> None:
@@ -370,7 +263,6 @@ class ResolveCmd(
                 self.anonymously,
                 state,
                 ctx,
-                guild_config,
                 user_config,
                 localisations,
             )
@@ -462,7 +354,6 @@ class ApproveCmd(
                 self.anonymously,
                 SuggestionStateEnum.APPROVED,
                 ctx,
-                guild_config,
                 user_config,
                 localisations,
                 apply_message_addon=True,
@@ -555,7 +446,6 @@ class RejectCmd(
                 self.anonymously,
                 SuggestionStateEnum.REJECTED,
                 ctx,
-                guild_config,
                 user_config,
                 localisations,
                 apply_message_addon=True,

@@ -4,6 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 import asyncio
+import contextlib
 import datetime
 import os
 from collections.abc import Sequence, AsyncIterator
@@ -84,6 +85,28 @@ def change_test_dir(request, monkeypatch):
     monkeypatch.chdir(base_dir)
 
 
+@pytest.fixture(autouse=True)
+def discord_rest(monkeypatch) -> AsyncMock:
+    """No test talks to Discord: the bot's REST client hands out this mock.
+
+    Every hikari REST call made through ``DISCORD_REST_CLIENT.acquire(...)``, by the
+    web app or the SAQ jobs, gets an AsyncMock. The spec keeps calls to methods the
+    real client doesn't have an error. Tests that care set return values on it.
+    """
+    rest = AsyncMock(spec=hikari.api.RESTClient)
+
+    @contextlib.asynccontextmanager
+    async def acquire(*_args: object, **_kwargs: object) -> AsyncIterator[AsyncMock]:
+        yield rest
+
+    monkeypatch.setattr(
+        w_constants,
+        "DISCORD_REST_CLIENT",
+        Mock(acquire=acquire, start=AsyncMock(), close=AsyncMock()),
+    )
+    return rest
+
+
 @pytest.fixture(scope="function", autouse=True)
 async def configure_testing(monkeypatch):
     # Due to the complexity of tables,
@@ -149,6 +172,15 @@ class CustomFakedRedis:
 
     async def delete(self, *names):
         return self._redis_client.delete(*names)
+
+    async def exists(self, *names):
+        return self._redis_client.exists(*names)
+
+    async def incr(self, name, amount=1):
+        return self._redis_client.incr(name, amount)
+
+    async def expire(self, name, time):
+        return self._redis_client.expire(name, time)
 
     async def flushdb(self, asynchronous: bool = False):
         return self._redis_client.flushdb(asynchronous=asynchronous)

@@ -40,8 +40,16 @@ class SettingsError(ValueError):
 
 
 def clean(value: str | int | None) -> str:
-    """Text as the database keeps it: browsers send line breaks as CRLF."""
-    return ("" if value is None else str(value)).replace("\r\n", "\n").strip()
+    """Text as the database keeps it: CRLF line breaks as LF, and no NULs.
+
+    Browsers send line breaks as CRLF, and Postgres refuses NUL in text.
+    """
+    return (
+        ("" if value is None else str(value))
+        .replace("\r\n", "\n")
+        .replace("\x00", "")
+        .strip()
+    )
 
 
 def form_text(form: MultiMapping[object], name: str) -> str:
