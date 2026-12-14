@@ -167,10 +167,9 @@ async def guild_name(request: Request, guild_id: int) -> str:
     )
 
 
-BUSY = "This suggestion is being changed right now. " "Try again in a moment."
+BUSY = "This suggestion is being changed right now. Try again in a moment."
 NO_ANONYMOUS = (
-    "This server doesn't allow anonymous moderators. "
-    "Untick Act anonymously to go ahead."
+    "This server doesn't allow anonymous moderators. Untick Act anonymously to go ahead."
 )
 
 ACTION_LOCK_SECONDS = 360
@@ -325,19 +324,28 @@ class SuggestionController(Controller):
 
         async with suggestion_lock(guild_id, sid) as lock:
             if not lock:
-                return await self._refuse(request, guild_id, filters, BUSY, typed)
+                alert(request, BUSY, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=typed, status_code=409
+                )
 
             suggestion = await self._fetch_suggestion(guild_id, sid)
             if (
                 conflict := self._check_conflicts(form, suggestion, check_note=True)
             ) is not None:
-                return await self._refuse(request, guild_id, filters, conflict, typed)
+                alert(request, conflict, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=typed, status_code=409
+                )
 
             if (
                 anonymously
                 and not suggestion.guild_configuration.allow_anonymous_moderators
             ):
-                return await self._refuse(request, guild_id, filters, NO_ANONYMOUS, typed)
+                alert(request, NO_ANONYMOUS, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=typed, status_code=409
+                )
 
             if error is not None:
                 return await self._render_list(
@@ -368,11 +376,18 @@ class SuggestionController(Controller):
                 moderator_display_name=discord_user[1],
                 anonymously=anonymously,
             )
-            self._log(
-                request,
+            logger.info(
+                "Dashboard user %s on suggestion %s in guild %s: %s",
+                request.user.id,
+                suggestion.sID,
                 guild_id,
-                suggestion,
                 "note changed" if had_note else "note added",
+                extra={
+                    "guild.id": str(guild_id),
+                    "suggestion.id": suggestion.sID,
+                    "dashboard.user.id": request.user.id,
+                    "action": "note changed" if had_note else "note added",
+                },
             )
             await refresh_cached_lists(guild_id)
             message = f"Note {'saved on' if had_note else 'added to'} {suggestion.sID}."
@@ -393,13 +408,19 @@ class SuggestionController(Controller):
         filters.selected = sid
         async with suggestion_lock(guild_id, sid) as lock:
             if not lock:
-                return await self._refuse(request, guild_id, filters, BUSY, {})
+                alert(request, BUSY, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values={}, status_code=409
+                )
 
             suggestion = await self._fetch_suggestion(guild_id, sid)
             if (
                 conflict := self._check_conflicts(form, suggestion, check_note=True)
             ) is not None:
-                return await self._refuse(request, guild_id, filters, conflict, {})
+                alert(request, conflict, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values={}, status_code=409
+                )
 
             if not suggestion.moderator_note:
                 alert(
@@ -415,7 +436,19 @@ class SuggestionController(Controller):
                 moderator_id=discord_user[0],
                 moderator_display_name=discord_user[1],
             )
-            self._log(request, guild_id, suggestion, "note removed")
+            logger.info(
+                "Dashboard user %s on suggestion %s in guild %s: %s",
+                request.user.id,
+                suggestion.sID,
+                guild_id,
+                "note removed",
+                extra={
+                    "guild.id": str(guild_id),
+                    "suggestion.id": suggestion.sID,
+                    "dashboard.user.id": request.user.id,
+                    "action": "note removed",
+                },
+            )
             await refresh_cached_lists(guild_id)
             await self._notify_author_of_note_change(
                 request, suggestion, f"Note removed from {suggestion.sID}."
@@ -452,19 +485,26 @@ class SuggestionController(Controller):
 
         async with suggestion_lock(guild_id, sid) as lock:
             if not lock:
-                return await self._refuse(request, guild_id, filters, BUSY, values)
+                alert(request, BUSY, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=values, status_code=409
+                )
 
             suggestion = await self._fetch_suggestion(guild_id, sid)
             if (conflict := self._check_conflicts(form, suggestion)) is not None:
-                return await self._refuse(request, guild_id, filters, conflict, values)
+                alert(request, conflict, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=values, status_code=409
+                )
 
             previous = suggestion.state
             if (
                 anonymously
                 and not suggestion.guild_configuration.allow_anonymous_moderators
             ):
-                return await self._refuse(
-                    request, guild_id, filters, NO_ANONYMOUS, values
+                alert(request, NO_ANONYMOUS, level="warning")
+                return await self._render_list(
+                    request, guild_id, filters, values=values, status_code=409
                 )
 
             if errors := self._check_resolve_is_valid(suggestion, new_resolution, note):
@@ -585,18 +625,29 @@ class SuggestionController(Controller):
                 "Resolving suggestion %s from the dashboard failed",
                 suggestion.sID,
                 exc_info=True,
-                extra=self._log_extra(request, guild_id, suggestion),
+                extra={
+                    "guild.id": str(guild_id),
+                    "suggestion.id": suggestion.sID,
+                    "dashboard.user.id": request.user.id,
+                },
             )
             raise
 
         finally:
             await lock.release()
 
-        self._log(
-            request,
+        logger.info(
+            "Dashboard user %s on suggestion %s in guild %s: %s",
+            request.user.id,
+            suggestion.sID,
             guild_id,
-            suggestion,
             f"resolved as {state.value} ({result.outcome.value})",
+            extra={
+                "guild.id": str(guild_id),
+                "suggestion.id": suggestion.sID,
+                "dashboard.user.id": request.user.id,
+                "action": f"resolved as {state.value} ({result.outcome.value})",
+            },
         )
         await refresh_cached_lists(guild_id)
         return result
@@ -655,7 +706,19 @@ class SuggestionController(Controller):
             )
             return
 
-        self._log(request, guild_id, suggestion, f"resolved as {target_state.value}")
+        logger.info(
+            "Dashboard user %s on suggestion %s in guild %s: %s",
+            cast("Users", request.user).id,
+            suggestion.sID,
+            guild_id,
+            f"resolved as {target_state.value}",
+            extra={
+                "guild.id": str(guild_id),
+                "suggestion.id": suggestion.sID,
+                "dashboard.user.id": cast("Users", request.user).id,
+                "action": f"resolved as {target_state.value}",
+            },
+        )
         await refresh_cached_lists(guild_id)
         alert(
             request,
@@ -767,20 +830,6 @@ class SuggestionController(Controller):
             level="info",
         )
 
-    async def _refuse(
-        self,
-        request: Request,
-        guild_id: int,
-        filters: ListFilters,
-        message: str,
-        values: Mapping[str, object],
-    ) -> Template:
-        """Say why nothing changed, with the panel still holding what was typed."""
-        alert(request, message, level="warning")
-        return await self._render_list(
-            request, guild_id, filters, values=values, status_code=409
-        )
-
     @staticmethod
     def _redirect(request: Request, guild_id: int, filters: ListFilters) -> Redirect:
         base = request.app.route_reverse("list_suggestions", guild_id=guild_id)
@@ -789,27 +838,6 @@ class SuggestionController(Controller):
         # hidden, so the page doesn't jump and the panel shows beside the list.
         fragment = "#actions" if filters.selected else ""
         return Redirect(filters.url(base) + fragment, status_code=303)
-
-    @staticmethod
-    def _log_extra(request: Request, guild_id: int, suggestion: Suggestions) -> dict:
-        return {
-            "guild.id": str(guild_id),
-            "suggestion.id": suggestion.sID,
-            "dashboard.user.id": cast("Users", request.user).id,
-        }
-
-    def _log(
-        self, request: Request, guild_id: int, suggestion: Suggestions, what: str
-    ) -> None:
-        """Who did what from the dashboard, like the settings page's save log."""
-        logger.info(
-            "Dashboard user %s on suggestion %s in guild %s: %s",
-            cast("Users", request.user).id,
-            suggestion.sID,
-            guild_id,
-            what,
-            extra={**self._log_extra(request, guild_id, suggestion), "action": what},
-        )
 
     async def _notify_author_of_note_change(
         self, request: Request, suggestion: Suggestions, message: str
