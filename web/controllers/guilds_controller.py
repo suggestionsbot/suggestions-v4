@@ -474,7 +474,7 @@ class GuildController(Controller):
         guild_id: int,
         refresh: bool = False,
         suggestions_to_filter: Annotated[
-            str | None,
+            Literal["recent", "pending", "mine"] | None,
             QueryParameter(name="suggestions"),
         ] = None,
     ) -> Template:
