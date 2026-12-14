@@ -35,6 +35,8 @@ from wenmode.rules import (
 )
 from wenmode.state import BlockState
 
+from web.util.suggestion_display import timestamp
+
 # Bidi overrides/isolates can make text read differently from what it links to.
 _BIDI_CONTROLS = dict.fromkeys(
     map(ord, "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
@@ -147,6 +149,7 @@ class BareUrl(ExtendedAutolink):
     # Discord only links bare http(s) URLs, not www. or emails.
     def search_url(self, text: str, pos: int) -> re.Match[str] | None:
         match = super().search_url(text, pos)
+        # noinspection HttpUrlsUsage
         while match is not None and not match[0].lower().startswith(
             ("http://", "https://")
         ):
@@ -284,7 +287,7 @@ def _heading(renderer: HTMLRenderer, node: Heading, context: RenderContext) -> s
 def _code(
     renderer: HTMLRenderer,
     node: Code,
-    context: RenderContext,  # noqa: ARG001
+    _context: RenderContext,
 ) -> str:
     code = renderer.escape_html(node.value)
     return f'<pre class="dc-codeblock"><code>{code}</code></pre>'
@@ -316,33 +319,39 @@ def _list(renderer: HTMLRenderer, node: ListNode, context: RenderContext) -> str
 def _token(
     renderer: HTMLRenderer,
     node: Token,
-    context: RenderContext,  # noqa: ARG001
+    _context: RenderContext,
 ) -> str:
+    # Each group is str | None: bind it before the check so the check narrows it.
     g = node.groups
     esc = renderer.escape_html
-    if g["ts"] is not None:
+    if (ts := g["ts"]) is not None:
         try:
-            when = dt.datetime.fromtimestamp(int(g["ts"]), dt.UTC)
+            unix = int(ts)
+            when = dt.datetime.fromtimestamp(unix, dt.UTC)
         except (OverflowError, OSError, ValueError):
             return esc(node.raw)
-        # Same as suggestions_controller.timestamp(): UTC text until the script runs.
+
+        # UTC text until the script runs, as dc.time() shows it.
+        shown = timestamp(when)
         return (
-            f'<time class="dc-timestamp" data-dc-ts="{int(g["ts"])}"'
-            f' datetime="{when.isoformat()}" data-dc-style="{esc(g["style"] or "f")}">'
-            f"{when.strftime('%d %b %Y, %H:%M UTC')}</time>"
+            f'<time class="dc-timestamp" data-dc-ts="{unix}"'
+            f' datetime="{shown["iso"]}" data-dc-style="{esc(g["style"] or "f")}">'
+            f"{shown['text']}</time>"
         )
-    if g["emoji_id"] is not None:
+
+    if (emoji_id := g["emoji_id"]) is not None:
         ext = "gif" if g["animated"] else "webp"
         return (
             f'<img class="dc-emoji" src="https://cdn.discordapp.com/emojis/'
-            f'{esc(g["emoji_id"])}.{ext}?size=48" alt=":{esc(g["emoji"] or "")}:"'
+            f'{esc(emoji_id)}.{ext}?size=48" alt=":{esc(g["emoji"] or "")}:"'
             ' draggable="false" loading="lazy" referrerpolicy="no-referrer">'
         )
+
     # We only have ids, not names: same as a legacy "<@123>" submitter.
-    if g["channel"] is not None:
-        label = f"#{esc(g['channel'])}"
-    elif g["everyone"] is not None:
-        label = f"@{esc(g['everyone'])}"
+    if (channel := g["channel"]) is not None:
+        label = f"#{esc(channel)}"
+    elif (everyone := g["everyone"]) is not None:
+        label = f"@{esc(everyone)}"
     else:
         label = f"@{esc(g['user'] or g['role'] or '')}"
     return f'<span class="dc-mention"><bdi>{label}</bdi></span>'
