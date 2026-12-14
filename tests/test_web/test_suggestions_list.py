@@ -488,6 +488,67 @@ async def test_markers_are_shown(
     assert "Has resolution note" not in resp.text
 
 
+async def make_neutral_pair() -> None:
+    """An older suggestion with more neutral votes, so the two sorts disagree."""
+    many = await make_suggestion("nv000002", text="Many neutral")
+    await make_suggestion("nv000003", text="Few neutral")
+    for user_id in (101, 102):
+        await SuggestionVotes(
+            suggestion=many,
+            user_id=user_id,
+            vote_type=SuggestionsVoteTypeEnum.NeutralVote.value,
+        ).save()
+
+
+def test_neutral_sort_is_only_offered_when_neutral_votes_are_allowed() -> None:
+    assert "most_neutral" not in suggestion_list.sorts_for(False)
+    assert "most_neutral" in suggestion_list.sorts_for(True)
+    # Every other sort is offered either way.
+    assert suggestion_list.sorts_for(False).keys() == (
+        suggestion_list.SORTS.keys() - {"most_neutral"}
+    )
+
+
+async def test_neutral_sort_is_ignored_when_neutral_votes_are_disabled(
+    test_client, patch_saq, patch_discord_get, redis_client
+) -> None:
+    await make_neutral_pair()
+    guild_config = await configs.ensure_guild_config(GUILD_ID)
+    guild_config.allow_neutral_votes = False
+    await guild_config.save()
+    cookie = signed_in(
+        redis_client, patch_discord_get, permissions=MEMBER_PERMISSIONS, email=EMAIL
+    )
+
+    resp = await get_page(test_client, cookie, sort="most_neutral")
+
+    assert resp.status_code == 200
+    # Not offered, not echoed back into links or the form, and Newest is selected.
+    assert "Most neutral votes" not in resp.text
+    assert "most_neutral" not in resp.text
+    assert re.search(r'value="newest"\s+selected', resp.text)
+    # Sorted newest first, not by neutral votes.
+    assert resp.text.index("Few neutral") < resp.text.index("Many neutral")
+
+
+async def test_sorting_by_neutral_votes_when_the_guild_allows_them(
+    test_client, patch_saq, patch_discord_get, redis_client
+) -> None:
+    await make_neutral_pair()
+    guild_config = await configs.ensure_guild_config(GUILD_ID)
+    guild_config.allow_neutral_votes = True
+    await guild_config.save()
+    cookie = signed_in(
+        redis_client, patch_discord_get, permissions=MEMBER_PERMISSIONS, email=EMAIL
+    )
+
+    resp = await get_page(test_client, cookie, sort="most_neutral")
+
+    assert "Most neutral votes" in resp.text
+    assert re.search(r'value="most_neutral"\s+selected', resp.text)
+    assert resp.text.index("Many neutral") < resp.text.index("Few neutral")
+
+
 # --- Actions ----------------------------------------------------------------------
 
 
