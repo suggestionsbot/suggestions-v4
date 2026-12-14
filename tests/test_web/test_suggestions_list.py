@@ -785,7 +785,7 @@ async def test_slow_discord_does_not_cut_a_resolve_short(
     test_client, patch_saq, patch_discord_get, redis_client, no_discord, monkeypatch
 ) -> None:
     """Past the time limit the page answers; the resolve itself still finishes."""
-    suggestion = await make_suggestion("ac000018")
+    await make_suggestion("ac000018")
     cookie = signed_in(
         redis_client, patch_discord_get, permissions=MANAGER_PERMISSIONS, email=EMAIL
     )
@@ -812,7 +812,7 @@ async def test_slow_discord_does_not_cut_a_resolve_short(
     )
 
     assert resp.status_code == 303
-    lock_key = f"web:suggestion-action:{suggestion.id}"
+    lock_key = f"web:suggestion-action:{GUILD_ID}:ac000018"
     # Still running, and still holding the lock against a second moderator.
     assert not finished.is_set()
     assert await w_constants.REDIS_CLIENT.exists(lock_key)
@@ -968,13 +968,13 @@ async def test_vote_counts_for() -> None:
 async def test_a_second_moderator_is_told_to_wait(
     test_client, patch_saq, patch_discord_get, redis_client, no_discord
 ) -> None:
-    suggestion = await make_suggestion("lk000001")
+    await make_suggestion("lk000001")
     cookie = signed_in(
         redis_client, patch_discord_get, permissions=MANAGER_PERMISSIONS, email=EMAIL
     )
     # Another dashboard action on this suggestion is in progress.
     await w_constants.REDIS_CLIENT.set(
-        f"web:suggestion-action:{suggestion.id}", b"1", ex=60, nx=True
+        f"web:suggestion-action:{GUILD_ID}:lk000001", b"1", ex=60, nx=True
     )
 
     resp = await post_action(
@@ -992,7 +992,7 @@ async def test_a_second_moderator_is_told_to_wait(
 async def test_the_lock_is_released_after_an_action(
     test_client, patch_saq, patch_discord_get, redis_client, no_discord
 ) -> None:
-    suggestion = await make_suggestion("lk000002")
+    await make_suggestion("lk000002")
     cookie = signed_in(
         redis_client, patch_discord_get, permissions=MANAGER_PERMISSIONS, email=EMAIL
     )
@@ -1016,7 +1016,7 @@ async def test_the_lock_is_released_after_an_action(
     assert first.status_code == second.status_code == 303
     assert (await reload("lk000002")).moderator_note == "Two"
     assert (
-        await w_constants.REDIS_CLIENT.get(f"web:suggestion-action:{suggestion.id}")
+        await w_constants.REDIS_CLIENT.get(f"web:suggestion-action:{GUILD_ID}:lk000002")
         is None
     )
 
