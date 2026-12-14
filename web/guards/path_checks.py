@@ -27,3 +27,14 @@ async def ensure_guild_id_is_digits(
     if not (guild_id.isascii() and guild_id.isdecimal()):
         alert(connection, "That isn't a valid guild ID.", level="error")
         raise NotFoundException
+
+
+async def ensure_sid_has_no_nul(connection: ASGIConnection, _: BaseRouteHandler) -> None:
+    """A suggestion ``sid`` in the path has no NUL character, or 404.
+
+    Postgres refuses NUL in text, so the lookup would raise instead of finding
+    nothing. Routes without a ``sid`` pass.
+    """
+    sid = connection.path_params.get("sid")
+    if sid is not None and "\x00" in sid:
+        raise NotFoundException

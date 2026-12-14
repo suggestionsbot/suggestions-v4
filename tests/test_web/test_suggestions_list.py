@@ -658,6 +658,23 @@ async def test_other_guilds_suggestion_is_not_found(
     assert not (await reload("ac000003")).moderator_note  # untouched: no note
 
 
+async def test_a_nul_in_the_suggestion_id_is_not_found(
+    test_client, patch_saq, patch_discord_get, redis_client, no_discord
+) -> None:
+    """Every route with a sid 404s before Postgres sees it (it refuses NUL)."""
+    cookie = signed_in(
+        redis_client, patch_discord_get, permissions=MANAGER_PERMISSIONS, email=EMAIL
+    )
+
+    for path in ("suggestions/ab%00cd", "queued-suggestions/ab%00cd"):
+        resp = await get_page(test_client, cookie, f"/guilds/{GUILD_ID}/{path}")
+        assert resp.status_code == 404, path
+
+    for action in ("note", "note/remove", "resolve"):
+        resp = await post_action(test_client, cookie, "ab%00cd", action, {})
+        assert resp.status_code == 404, action
+
+
 async def test_add_note_redirects_back_to_the_same_view(
     test_client, patch_saq, patch_discord_get, redis_client, no_discord
 ) -> None:
