@@ -1077,6 +1077,51 @@ async def test_discord_failing_after_the_save_warns_instead_of_erroring(
     assert (await reload("de000001")).state is SuggestionStateEnum.APPROVED
 
 
+async def test_a_failed_note_only_change_is_not_reported_as_saved(
+    redis_client, monkeypatch
+) -> None:
+    """The state alone can't tell: a note-only change keeps the same state."""
+    suggestion = await make_suggestion(
+        "de000003", state=SuggestionStateEnum.APPROVED, resolved_note="Old reason"
+    )
+    alerts: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        suggestions_controller,
+        "alert",
+        lambda _request, message, level="info": alerts.append((level, message)),
+    )
+    failed = suggestions_controller.SuggestionController._resolve_failed
+
+    # Discord failed before the new note was saved: nothing changed.
+    await failed(
+        Mock(),
+        Mock(),
+        GUILD_ID,
+        suggestion,
+        SuggestionStateEnum.APPROVED,
+        "Better reason",
+        "Resolution note on de000003 updated.",
+    )
+    assert alerts[-1][0] == "error"
+    assert "Couldn't resolve de000003" in alerts[-1][1]
+
+    # Saved, then Discord failed: say it's done, but the message may lag.
+    stored = await reload("de000003")
+    stored.resolved_note = "Better reason"
+    await stored.save([Suggestions.resolved_note])
+    await failed(
+        Mock(),
+        Mock(),
+        GUILD_ID,
+        suggestion,
+        SuggestionStateEnum.APPROVED,
+        "Better reason",
+        "Resolution note on de000003 updated.",
+    )
+    assert alerts[-1][0] == "warning"
+    assert alerts[-1][1].startswith("Resolution note on de000003 updated.")
+
+
 async def test_discord_failing_on_the_dm_still_saves_the_note(
     test_client, patch_saq, patch_discord_get, redis_client, no_discord
 ) -> None:

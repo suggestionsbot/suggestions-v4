@@ -112,7 +112,8 @@
         {#- Moderator note: the current one is in the box, ready to edit. -#}
         {% set note_value = values.moderator_note if 'moderator_note' in values else (selected.suggestion.moderator_note or '') %}
         <form class="card-body" method="post"
-              action="{{ url_for('suggestion_note', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
+              action="
+                      {{ url_for('suggestion_note', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
               aria-labelledby="{{ p }}note-heading">
             {{ action_hidden_inputs() }}
             <h3 id="{{ p }}note-heading" class="card-title">Moderator note</h3>
@@ -151,7 +152,8 @@
         {#- Resolve / change resolution -#}
         {% set resolved_note = values.resolved_note if 'resolved_note' in values else (selected.suggestion.resolved_note or '') %}
         <form class="card-body" method="post"
-              action="{{ url_for('suggestion_resolve', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
+              action="
+                      {{ url_for('suggestion_resolve', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
               aria-labelledby="{{ p }}resolve-heading">
             {{ action_hidden_inputs() }}
             <h3 id="{{ p }}resolve-heading" class="card-title">
@@ -188,6 +190,7 @@
                           maxlength="{{ max_note_length }}"
                           placeholder="e.g. Thanks! We'll set this up this weekend."
                           aria-describedby="
+
 
 
 
@@ -271,7 +274,7 @@
                                         </span>
                                     <input type="search" id="filter-q" name="q" class="form-control"
                                            value="{{ filters.raw_query }}"
-                                           placeholder="Text, ID or submitter" autocomplete="off"
+                                           placeholder="Text, sID or submitter" autocomplete="off"
                                            aria-describedby="toolbar-hint">
                                 </div>
                             </div>
@@ -521,6 +524,6 @@
         </div>
     </main>
 </div>
-    {#- Outside every wrapper, so Bootstrap's backdrop sits under it. -#}
-    {% if selected and selected.suggestion.moderator_note %}{{ remove_note_modal() }}{% endif %}
+{#- Outside every wrapper, so Bootstrap's backdrop sits under it. -#}
+{% if selected and selected.suggestion.moderator_note %}{{ remove_note_modal() }}{% endif %}
 {% endblock content %}
