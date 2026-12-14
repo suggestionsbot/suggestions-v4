@@ -43,6 +43,7 @@ from web.util.suggestion_display import person, timestamp
 from web.util.suggestion_list import (
     DEFAULT_SORT,
     FILTER_STATES,
+    MAX_QUERY_LENGTH,
     MIN_QUERY_LENGTH,
     PANEL_TEXT_LENGTH,
     ListFilters,
@@ -938,6 +939,7 @@ class SuggestionController(Controller):
                 "resolutions": resolutions(),
                 "sorts": sorts,
                 "min_query_length": MIN_QUERY_LENGTH,
+                "max_query_length": MAX_QUERY_LENGTH,
                 "max_note_length": MAX_CONTENT_LENGTH,
                 # Members' rows open the suggestion page, which links back here.
                 "back_query": urlencode(

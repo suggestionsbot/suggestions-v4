@@ -40,6 +40,8 @@ HOME_TABS: dict[str, str] = {
 }
 MIN_QUERY_LENGTH = 3
 """Shorter searches are ignored: they match almost everything."""
+MAX_QUERY_LENGTH = 100
+"""Longer searches are rejected, surely don't need longer."""
 EXCERPT_LENGTH = 60
 """Characters of a suggestion kept in a row's screen reader link text."""
 SUMMARY_LENGTH = 140
@@ -126,6 +128,9 @@ class ListFilters:
     """Whose "mine" is: always the signed-in user, never taken from the URL, so
     nobody can list someone else's suggestions, anonymous ones included."""
     raw_query: str = ""
+    """The search as sent. Empty if it was over MAX_QUERY_LENGTH."""
+    query_too_long: bool = False
+    """The search sent was over MAX_QUERY_LENGTH, so it isn't applied."""
     sort: str = DEFAULT_SORT
     page: int = 1
     selected: str | None = None
@@ -146,7 +151,9 @@ class ListFilters:
         ticked = [s for s in FILTER_STATES if s.value.lower() in wanted]
         filters.states = ticked if len(ticked) < len(FILTER_STATES) else []
 
-        filters.raw_query = form_text(params, "q")[:200]
+        raw_query = form_text(params, "q")
+        filters.query_too_long = len(raw_query) > MAX_QUERY_LENGTH
+        filters.raw_query = "" if filters.query_too_long else raw_query
         sort = form_text(params, "sort") or DEFAULT_SORT
         filters.sort = sort if sort in SORTS else DEFAULT_SORT
         try:
@@ -507,7 +514,10 @@ async def voting_display(guild_id: int, guild_config: GuildConfigs | None = None
 
 
 async def guild_home_suggestions(
-    guild_id: int, tab: Literal["recent", "pending", "mine"] | None, *, user_id: int | None
+    guild_id: int,
+    tab: Literal["recent", "pending", "mine"] | None,
+    *,
+    user_id: int | None,
 ) -> dict:
     """The guild home card: the newest few, of a tab's choosing.
 

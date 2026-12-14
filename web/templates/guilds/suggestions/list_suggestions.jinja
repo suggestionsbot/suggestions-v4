@@ -113,6 +113,7 @@
         {% set note_value = values.moderator_note if 'moderator_note' in values else (selected.suggestion.moderator_note or '') %}
         <form class="card-body" method="post"
               action="
+
                       {{ url_for('suggestion_note', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
               aria-labelledby="{{ p }}note-heading">
             {{ action_hidden_inputs() }}
@@ -153,6 +154,7 @@
         {% set resolved_note = values.resolved_note if 'resolved_note' in values else (selected.suggestion.resolved_note or '') %}
         <form class="card-body" method="post"
               action="
+
                       {{ url_for('suggestion_resolve', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
               aria-labelledby="{{ p }}resolve-heading">
             {{ action_hidden_inputs() }}
@@ -190,6 +192,7 @@
                           maxlength="{{ max_note_length }}"
                           placeholder="e.g. Thanks! We'll set this up this weekend."
                           aria-describedby="
+
 
 
 
@@ -274,6 +277,7 @@
                                         </span>
                                     <input type="search" id="filter-q" name="q" class="form-control"
                                            value="{{ filters.raw_query }}"
+                                           maxlength="{{ max_query_length }}"
                                            placeholder="Text, sID or submitter" autocomplete="off"
                                            aria-describedby="toolbar-hint">
                                 </div>
@@ -332,10 +336,13 @@
                         </div>
 
                         <p id="toolbar-hint" class="form-hint mt-2 mb-0">
-                            Search applies the text, states and sort together. Searching needs at least
-                            {{ min_query_length }} characters.
+                            Search applies the text, states and sort together. Searches must be
+                            {{ min_query_length }} to {{ max_query_length }} characters.
                             {% if filters.query_too_short %}
-                                <strong>“{{ filters.raw_query }}” is too short, so it wasn't searched.</strong>
+                                <strong>"{{ filters.raw_query }}" is too short, so it wasn't searched.</strong>
+                            {% elif filters.query_too_long %}
+                                <strong>That search is over {{ max_query_length }} characters, please keep it within the
+                                    limit and try again.</strong>
                             {% endif %}
                         </p>
                     </form>

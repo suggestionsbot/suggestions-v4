@@ -36,7 +36,12 @@ from web import guild_home
 from web.controllers import suggestions_controller
 from web.tables import OAuthEntry
 from web.util import suggestion_list
-from web.util.suggestion_list import FILTER_STATES, ListFilters, note_hash
+from web.util.suggestion_list import (
+    FILTER_STATES,
+    MAX_QUERY_LENGTH,
+    ListFilters,
+    note_hash,
+)
 
 OTHER_GUILD_ID = 67890
 USER_ID = 271612318947868673  # BaseWhen.has_profile()'s default Discord id
@@ -180,6 +185,19 @@ def test_short_search_is_kept_but_not_applied() -> None:
     filters = ListFilters.from_params(Params([("q", "abc")]))
     assert filters.query == "abc"
     assert not filters.query_too_short
+
+
+def test_long_search_is_not_applied() -> None:
+    filters = ListFilters.from_params(Params([("q", "a" * MAX_QUERY_LENGTH)]))
+    assert filters.query == "a" * MAX_QUERY_LENGTH
+    assert not filters.query_too_long
+
+    filters = ListFilters.from_params(Params([("q", "a" * (MAX_QUERY_LENGTH + 1))]))
+    assert filters.query == ""
+    assert filters.query_too_long
+    # Not echoed back into the page or its links.
+    assert filters.raw_query == ""
+    assert "q" not in dict(filters.query_items())
 
 
 def test_ticking_every_state_is_no_filter() -> None:
