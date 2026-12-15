@@ -249,14 +249,29 @@ class GuildController(Controller):
     path = "/guilds"
 
     @get(path="/", name="view_all_guilds")
-    async def view_all_guilds(self, request: Request) -> Template:
+    async def view_all_guilds(
+        self,
+        request: Request,
+        guilds_to_show: Annotated[
+            Literal["all", "shared"] | None,
+            QueryParameter(name="guilds"),
+        ] = None,
+    ) -> Template:
+        """The guilds the user is in: all of them, or only those the bot is in too."""
         oauth_entry: OAuthEntry = await request.user.get_oauth_entry()
         guilds = await DISCORD_OAUTH.get_user_guilds(
             oauth_entry.access_token, user_id=oauth_entry.oauth_id
         )
+        guilds_tab = guilds_to_show or "all"
+        if guilds_tab == "shared":
+            shared = await DISCORD_OAUTH.guilds_with_bot(
+                [int(guild["id"]) for guild in guilds]
+            )
+            guilds = [guild for guild in guilds if int(guild["id"]) in shared]
+
         return html_template(
             "guilds/view_all_guilds.jinja",
-            {"guilds": guilds},
+            {"guilds": guilds, "current_tab": guilds_tab},
             csp_allow_discord_cdn_in_images=True,
         )
 
@@ -527,6 +542,11 @@ class GuildController(Controller):
                     "Couldn't fetch channels and roles for guild %s",
                     guild_id,
                     exc_info=True,
+                )
+                alert(
+                    request,
+                    "Couldn't fetch channels and roles for your guild. Check the bot has the relevant permissions.",
+                    level="warning",
                 )
                 channels, roles = None, {}
 

@@ -10,7 +10,23 @@
                             <h2 class="page-title">
                                 Guilds
                             </h2>
-                            <p>View all of the Guilds you are currently in.</p>
+                            {% if current_tab == 'all' %}
+                                <p>View all of the Guilds you are currently in.</p>
+                            {% else %}
+                                <p>View all of the Guilds you share with the bot.</p>
+                            {% endif %}
+                        </div>
+                        <div class="col-auto">
+                            <nav class="nav nav-segmented" aria-label="Which guilds to show">
+                                <a class="nav-link{% if current_tab == 'all' %} active{% endif %}"
+                                   href="?guilds=all"
+                                        {%- if current_tab == 'all' %} aria-current="true"{% endif %}>All Guilds</a>
+                                <a class="nav-link{% if current_tab == 'shared' %} active{% endif %}"
+                                   href="?guilds=shared"
+                                        {%- if current_tab == 'shared' %} aria-current="true"{% endif %}>Shared
+                                    Guilds</a>
+
+                            </nav>
                         </div>
                     </div>
                 </div>
@@ -18,6 +34,17 @@
             {% include 'alerts.jinja' %}
             <div class="card card-md">
                 <div class="row row-cards">
+                    {% if not guilds %}
+                        <div class="empty">
+                            <p class="empty-title">
+                                {%- if current_tab == "shared" -%}
+                                    The bot isn't in any of your guilds yet
+                                {%- else -%}
+                                    You aren't in any guilds
+                                {%- endif -%}
+                            </p>
+                        </div>
+                    {% endif %}
                     {% for guild in guilds %}
                         <div class="col-md-3">
                             <div class="card-body">
@@ -25,7 +52,8 @@
                                     <div class="card-header">
                                         <h3 class="card-title">{{ guild.name }}</h3>
                                         <div class="card-actions">
-                                            <a href="{{ url_for('view_guild', guild_id=guild.id|int) }}" class="btn btn-outline btn-primary btn-3">
+                                            <a href="{{ url_for('view_guild', guild_id=guild.id|int) }}"
+                                               class="btn btn-outline btn-primary btn-3">
                                                 Manage
                                             </a>
                                         </div>
@@ -35,7 +63,8 @@
                                             <img src="https://cdn.discordapp.com/icons/{{ guild.id }}/{{ guild.icon }}.png?size=256"
                                                  nonce="{{ csp_nonce }}" width="256px" height="256px">
                                         {% else %}
-                                            <img src="/static/suggestion_icon.png" nonce="{{ csp_nonce }}" width="256px" height="256px">
+                                            <img src="/static/suggestion_icon.png" nonce="{{ csp_nonce }}" width="256px"
+                                                 height="256px">
                                         {% endif %}
                                     </div>
                                 </div>

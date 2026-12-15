@@ -164,6 +164,9 @@ class CustomFakedRedis:
     async def get(self, name):
         return self._redis_client.get(name)
 
+    async def mget(self, keys, *args):
+        return self._redis_client.mget(keys, *args)
+
     async def getdel(self, name):
         return self._redis_client.getdel(name)
 
