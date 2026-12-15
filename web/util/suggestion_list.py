@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from multidict import MultiMapping
     from piccolo.columns.combination import Where
 
-PAGE_SIZE = 20
+PAGE_SIZE = 15
 HOME_SIZE = 6
 """Rows on the guild home page's suggestions card."""
 HOME_TABS: dict[str, str] = {
