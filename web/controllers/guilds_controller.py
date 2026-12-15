@@ -528,6 +528,11 @@ class GuildController(Controller):
                     guild_id,
                     exc_info=True,
                 )
+                alert(
+                    request,
+                    "Couldn't fetch channels and roles for your guild. Check the bot has the relevant permissions.",
+                    level="warning",
+                )
                 channels, roles = None, {}
 
             attention = await guild_home.attention_items(guild_config, channels)
