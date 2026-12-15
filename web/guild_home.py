@@ -260,12 +260,11 @@ async def attention_items(
 
     count, latest = await recent_errors(gc.guild_id)
     if latest is not None:
-        command = f"/{latest.command_name}" if latest.command_name else "A command"
         commands = "command" if count == 1 else "commands"
         items.append(
             AttentionItem(
                 f"{count} failed {commands} in the last 7 days",
-                f"Most recent: {command}, {humanize.naturaltime(latest.created_at)} ago. If it keeps "
+                f"Most recently was {humanize.naturaltime(latest.created_at)} ago. If it keeps "
                 f"happening, share error ID {latest.id} with support.",
                 "Get help",
                 href=SUPPORT_URL,

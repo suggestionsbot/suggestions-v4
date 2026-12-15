@@ -229,7 +229,7 @@ def configure_piccolo_admin():
             user_tokens_tc,
         ],
         production=constants.IS_PRODUCTION,
-        allowed_hosts=constants.SERVING_DOMAIN,
+        allowed_hosts=[constants.SERVING_DOMAIN],
         sidebar_links={"Site root": "/", "API documentation": "/docs/"},
         site_name=constants.SITE_NAME.rstrip() + " Admin",
         auto_include_related=True,

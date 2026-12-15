@@ -201,7 +201,9 @@ class Suggestions(Table, AuditMixin):
     @property
     def dashboard_link(self) -> str:
         protocol = "https" if IS_PRODUCTION else "http"
-        return f"{protocol}://{SERVING_DOMAIN[0]}/guilds/{self.guild_id}/suggestions/{self.sID}"
+        return (
+            f"{protocol}://{SERVING_DOMAIN}/guilds/{self.guild_id}/suggestions/{self.sID}"
+        )
 
     @property
     def message_jump_link(self) -> str:

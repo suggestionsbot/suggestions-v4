@@ -102,7 +102,7 @@ class AuthController(Controller):
                 resp.raise_for_status()
                 data = resp.json()
                 if (
-                    data["hostname"] not in constants.SERVING_DOMAIN
+                    data["hostname"] != constants.SERVING_DOMAIN
                     and constants.IS_PRODUCTION
                 ):
                     log.warning(

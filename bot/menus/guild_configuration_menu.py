@@ -125,10 +125,10 @@ class GuildConfigurationMenus:
             return
 
         if id_data == "unstick_buttons":
-            suggestion_buttons: list[
-                SuggestionButtons
-            ] = await SuggestionButtons.fetch_sticky_buttons_for_guild(
-                guild_configuration=guild_config
+            suggestion_buttons: list[SuggestionButtons] = (
+                await SuggestionButtons.fetch_sticky_buttons_for_guild(
+                    guild_configuration=guild_config
+                )
             )
             for button in suggestion_buttons:
                 button.button_is_sticky = False
@@ -411,7 +411,9 @@ class GuildConfigurationMenus:
             cache_key = (
                 f"guilds:{ctx.guild_id}:channel_names:{getattr(guild_config, field)}"
             )
-            current_channel_placeholder = await t_constants.REDIS_CLIENT.get(cache_key)  # ty:ignore[invalid-assignment]
+            current_channel_placeholder = await t_constants.REDIS_CLIENT.get(
+                cache_key
+            )  # ty:ignore[invalid-assignment]
             if current_channel_placeholder is not None and isinstance(
                 current_channel_placeholder, bytes
             ):
@@ -638,6 +640,39 @@ class GuildConfigurationMenus:
                                         ),
                                         value="no",
                                         is_default=not guild_config.threads_for_suggestions,  # noqa: E501
+                                    ),
+                                ],
+                                min_values=1,
+                                max_values=1,
+                            ),
+                        ],
+                    ),
+                    hikari.impl.TextDisplayComponentBuilder(
+                        content=localisations.get_localized_string(
+                            "menus.guild_configuration.base_menu.can_vote_neutral",
+                            user_config.primary_language,
+                        ),
+                    ),
+                    hikari.impl.MessageActionRowBuilder(
+                        components=[
+                            hikari.impl.TextSelectMenuBuilder(
+                                custom_id=f"gcm:{link_id}:allow_neutral_votes",
+                                options=[
+                                    hikari.impl.SelectOptionBuilder(
+                                        label=localisations.get_localized_string(
+                                            "menus.guild_configuration.yes",
+                                            user_config.primary_language,
+                                        ),
+                                        value="yes",
+                                        is_default=guild_config.allow_neutral_votes,
+                                    ),
+                                    hikari.impl.SelectOptionBuilder(
+                                        label=localisations.get_localized_string(
+                                            "menus.guild_configuration.no",
+                                            user_config.primary_language,
+                                        ),
+                                        value="no",
+                                        is_default=not guild_config.allow_neutral_votes,  # noqa: E501
                                     ),
                                 ],
                                 min_values=1,
@@ -1032,13 +1067,14 @@ class GuildConfigurationMenus:
                             hikari.impl.InteractiveButtonBuilder(
                                 style=hikari.ButtonStyle.SECONDARY,
                                 label=localisations.get_localized_string(
-                                    "menus.guild_configuration.base_menu.sticky_button.make_no_sticky"
-                                    if guild_config.suggestion_button_sticky_message
-                                    else "menus.guild_configuration.base_menu.sticky_button.make_sticky",  # noqa: E501
+                                    (
+                                        "menus.guild_configuration.base_menu.sticky_button.make_no_sticky"
+                                        if guild_config.suggestion_button_sticky_message
+                                        else "menus.guild_configuration.base_menu.sticky_button.make_sticky"
+                                    ),  # noqa: E501
                                     user_config.primary_language,
                                 ),
-                                custom_id=f"gcm:{link_id}:"
-                                f"{
+                                custom_id=f"gcm:{link_id}:" f"{
                                     'button_make_no_sticky'
                                     if guild_config.suggestion_button_sticky_message
                                     else 'button_make_sticky'

@@ -218,7 +218,7 @@ class QueuedSuggestions(Table, AuditMixin):
     @property
     def dashboard_link(self) -> str:
         protocol = "https" if IS_PRODUCTION else "http"
-        return f"{protocol}://{SERVING_DOMAIN[0]}/guilds/{self.guild_id}/queued-suggestions/{self.sID}"
+        return f"{protocol}://{SERVING_DOMAIN}/guilds/{self.guild_id}/queued-suggestions/{self.sID}"
 
     @property
     def guild_id(self) -> int:

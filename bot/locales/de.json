@@ -425,7 +425,7 @@
   "menus.view_voters_paginator.responses.page": "**Abstimmende für Vorschlag `$SID`**\n\n$DATA",
   "menus.view_voters_paginator.responses.page.footer": "**Stimmen-Ansicht**\nSeite `$CURRENT`/`$TOTAL`",
   "message_addons.legacy_resolution_commands": "Möchten Sie Vorschläge auf mehr Arten abschließen als nur durch Genehmigen oder Ablehnen? Probieren Sie `/abschließen` aus!",
-  "message_addons.premium.notif_on_suggestion_resolution": "Möchten Sie per Direktnachricht benachrichtigt werden, wenn Vorschläge, über die Sie abgestimmt haben, vom Team abgeschlossen werden? Dann sehen Sie sich hier unsere Premium-Angebote an: <https://dashboard.suggestions.gg/stripe/users/tokens>",
+  "message_addons.premium.notif_on_suggestion_resolution": "Möchten Sie per Direktnachricht benachrichtigt werden, wenn Vorschläge, über die Sie abgestimmt haben, vom Team abgeschlossen werden? Dann sehen Sie sich hier unsere Premium-Angebote an: <https://$DASHBOARD_URL/stripe/users/tokens>",
   "message_addons.product_updates": "Möchten Sie erfahren, wenn neue Funktionen erscheinen? Treten Sie unserem Discord bei: <https://suggestions.gg/discord>",
   "message_addons.read_changelog": "Außerdem möchten wir Sie darüber informieren, dass wir kürzlich eine neue Version des Bots veröffentlicht haben. Wir empfehlen, unser Änderungsprotokoll unter <https://docs.suggestions.gg/> zu lesen, um zu erfahren, was sich geändert hat. Danke!",
   "message_commands.resolve.name": "Vorschlag abschließen",

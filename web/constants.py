@@ -134,10 +134,12 @@ IS_PRODUCTION: bool = not value_to_bool(os.environ.get("DEBUG"))
 ENFORCE_OTEL: bool = value_to_bool(os.environ.get("ENFORCE_OTEL"))
 """Force OTEL usage, good for local debugging."""
 
-ALLOW_REGISTRATION: bool = value_to_bool(os.environ.get("ALLOW_REGISTRATION", True))  # noqa: PLW1508
+ALLOW_REGISTRATION: bool = value_to_bool(
+    os.environ.get("ALLOW_REGISTRATION", True)
+)  # noqa: PLW1508
 """Whether users should be allowed to create new accounts."""
 
-SERVING_DOMAIN: list[str] = os.environ.get("SERVING_DOMAIN", "localhost").split(",")
+SERVING_DOMAIN: str = os.environ.get("SERVING_DOMAIN", "localhost:2300")
 """The domain this site will run on. Used for cookies etc."""
 
 CHECK_PASSWORD_AGAINST_HIBP: bool = not value_to_bool(
@@ -148,7 +150,9 @@ CHECK_PASSWORD_AGAINST_HIBP: bool = not value_to_bool(
 SIMPLE_EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
 """A simple email regex. Not perfect, but good enough."""
 
-MAKE_FIRST_USER_ADMIN: bool = value_to_bool(os.environ.get("MAKE_FIRST_USER_ADMIN", True))  # noqa: PLW1508
+MAKE_FIRST_USER_ADMIN: bool = value_to_bool(
+    os.environ.get("MAKE_FIRST_USER_ADMIN", True)
+)  # noqa: PLW1508
 """Makes the first user to sign in admin. Just makes life easier."""
 
 REQUIRE_MFA: bool = value_to_bool(os.environ.get("REQUIRE_MFA", False))  # noqa: PLW1508
@@ -158,13 +162,17 @@ Due to platform limitations, it won't be enforced if users
 only sign in via the admin portal.
 """
 
-DONT_SEND_EMAILS: bool = value_to_bool(os.environ.get("DONT_SEND_EMAILS", False))  # noqa: PLW1508
+DONT_SEND_EMAILS: bool = value_to_bool(
+    os.environ.get("DONT_SEND_EMAILS", False)
+)  # noqa: PLW1508
 """If True, prints emails to console instead of sending them"""
 
 MAGIC_LINK_VALIDITY_WINDOW = timedelta(minutes=5)
 """How long since it is sent can a link be used to authenticate"""
 
-HAS_IMPLEMENTED_OAUTH = value_to_bool(os.environ.get("HAS_IMPLEMENTED_OAUTH", False))  # noqa: PLW1508
+HAS_IMPLEMENTED_OAUTH = value_to_bool(
+    os.environ.get("HAS_IMPLEMENTED_OAUTH", False)
+)  # noqa: PLW1508
 """Set to True if `oauth_controller.py` has been setup and configured to work."""
 
 TRUSTED_PROXIES = value_to_bool(os.environ.get("TRUSTED_PROXIES", False))  # noqa: PLW1508
@@ -178,7 +186,9 @@ HAS_IMPLEMENTED_MAGIC_LINK = value_to_bool(
 # CloudFlare Turnstile configuration items
 CF_TURNSTILE_SITE_KEY = None
 CF_TURNSTILE_SECRET_KEY = None
-USE_CF_TURNSTILE = value_to_bool(os.environ.get("USE_CF_TURNSTILE", False))  # noqa: PLW1508
+USE_CF_TURNSTILE = value_to_bool(
+    os.environ.get("USE_CF_TURNSTILE", False)
+)  # noqa: PLW1508
 if USE_CF_TURNSTILE:
     CF_TURNSTILE_SITE_KEY = get_secret("CF_TURNSTILE_SITE_KEY", infisical_client)
     CF_TURNSTILE_SECRET_KEY = get_secret("CF_TURNSTILE_SECRET_KEY", infisical_client)
