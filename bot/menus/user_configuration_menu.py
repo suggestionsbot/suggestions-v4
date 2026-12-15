@@ -15,6 +15,7 @@ from bot.menus import UserPremiumMenu
 from shared.tables import GuildConfigs, UserConfigs
 from shared.utils import configs
 from shared.utils.locales import language_as_word
+from web.constants import SERVING_DOMAIN
 
 log = logging.getLogger(__name__)
 
@@ -247,7 +248,7 @@ class UserConfigurationMenus:
                 hikari.impl.MessageActionRowBuilder(
                     components=[
                         hikari.impl.LinkButtonBuilder(
-                            url="https://dashboard.suggestions.gg/stripe/users/checkout",
+                            url=f"https://{SERVING_DOMAIN}/stripe/users/checkout",
                             label=localisations.get_localized_string(
                                 "menus.user_configuration.premium_menu.responses.premium_required.link",
                                 user_config.primary_language,

@@ -425,7 +425,7 @@
   "menus.view_voters_paginator.responses.page": "**Votantes da sugestão `$SID`**\n\n$DATA",
   "menus.view_voters_paginator.responses.page.footer": "**Visualizador de votos**\nPágina `$CURRENT`/`$TOTAL`",
   "message_addons.legacy_resolution_commands": "Quer mais formas de resolver sugestões além de apenas aprovar ou rejeitar? Experimente `/resolver`!",
-  "message_addons.premium.notif_on_suggestion_resolution": "Quer receber uma notificação por mensagem direta quando sugestões em que você votou forem resolvidas pela equipe? Se sim, confira nossas ofertas Premium aqui: <https://dashboard.suggestions.gg/stripe/users/tokens>",
+  "message_addons.premium.notif_on_suggestion_resolution": "Quer receber uma notificação por mensagem direta quando sugestões em que você votou forem resolvidas pela equipe? Se sim, confira nossas ofertas Premium aqui: <https://$DASHBOARD_URL/stripe/users/tokens>",
   "message_addons.product_updates": "Quer ficar por dentro quando novos recursos forem lançados? Entre no nosso Discord em <https://suggestions.gg/discord>",
   "message_addons.read_changelog": "Além disso, gostaríamos de informar que lançamos recentemente uma nova versão do bot. Recomendamos ler nosso registro de alterações em <https://docs.suggestions.gg/> para saber o que mudou. Obrigado!",
   "message_commands.resolve.name": "Resolver sugestão",

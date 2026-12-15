@@ -10,6 +10,7 @@ from bot import utils
 from bot.constants import LOCALISATIONS
 from bot.utils.users import fetch_user_dm_channel_id
 from shared.tables import UserConfigs
+from web.constants import SERVING_DOMAIN
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class UserPremiumMenu:
                     hikari.impl.MessageActionRowBuilder(
                         components=[
                             hikari.impl.LinkButtonBuilder(
-                                url="https://dashboard.suggestions.gg/stripe/users/checkout",
+                                url=f"https://{SERVING_DOMAIN}/stripe/users/checkout",
                                 label=LOCALISATIONS.get_localized_string(
                                     "menus.user_configuration.premium_menu.responses.premium_required.link",
                                     user_config.primary_language,

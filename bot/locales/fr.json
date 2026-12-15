@@ -425,7 +425,7 @@
   "menus.view_voters_paginator.responses.page": "**Votants pour la suggestion `$SID`**\n\n$DATA",
   "menus.view_voters_paginator.responses.page.footer": "**Visionneuse des votes**\nPage `$CURRENT`/`$TOTAL`",
   "message_addons.legacy_resolution_commands": "Vous voulez plus de façons de résoudre les suggestions qu'approuver ou rejeter ? Essayez `/résoudre` !",
-  "message_addons.premium.notif_on_suggestion_resolution": "Vous voulez recevoir une notification en message privé lorsque des suggestions sur lesquelles vous avez voté sont résolues par l'équipe ? Si oui, jetez un œil à nos offres Premium ici : <https://dashboard.suggestions.gg/stripe/users/tokens>",
+  "message_addons.premium.notif_on_suggestion_resolution": "Vous voulez recevoir une notification en message privé lorsque des suggestions sur lesquelles vous avez voté sont résolues par l'équipe ? Si oui, jetez un œil à nos offres Premium ici : <https://$DASHBOARD_URL/stripe/users/tokens>",
   "message_addons.product_updates": "Vous voulez être au courant des nouvelles fonctionnalités ? Rejoignez notre Discord sur <https://suggestions.gg/discord>",
   "message_addons.read_changelog": "Par ailleurs, nous souhaitons vous informer que nous avons récemment publié une nouvelle version du bot. Nous vous recommandons de lire notre journal des modifications sur <https://docs.suggestions.gg/> pour découvrir ce qui a changé. Merci !",
   "message_commands.resolve.name": "Résoudre la suggestion",

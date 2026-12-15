@@ -425,7 +425,7 @@
   "menus.view_voters_paginator.responses.page": "**`$SID` önerisine oy verenler**\n\n$DATA",
   "menus.view_voters_paginator.responses.page.footer": "**Öneri Oy Görüntüleyici**\nSayfa `$CURRENT`/`$TOTAL`",
   "message_addons.legacy_resolution_commands": "Önerileri sadece onaylamak veya reddetmekten daha fazla şekilde sonuçlandırmak mı istiyorsunuz? `/sonuçlandır` komutunu deneyin!",
-  "message_addons.premium.notif_on_suggestion_resolution": "Oy verdiğiniz öneriler yetkililer tarafından sonuçlandırıldığında DM bildirimi almak ister misiniz? Öyleyse premium tekliflerimize buradan göz atın: <https://dashboard.suggestions.gg/stripe/users/tokens>",
+  "message_addons.premium.notif_on_suggestion_resolution": "Oy verdiğiniz öneriler yetkililer tarafından sonuçlandırıldığında DM bildirimi almak ister misiniz? Öyleyse premium tekliflerimize buradan göz atın: <https://$DASHBOARD_URL/stripe/users/tokens>",
   "message_addons.product_updates": "Yeni özellikler çıktığında haberdar olmak ister misiniz? <https://suggestions.gg/discord> adresinden Discord sunucumuza katılın",
   "message_addons.read_changelog": "Bunun yanı sıra, yakın zamanda botun yeni bir sürümünü yayınladığımızı da bildirmek isteriz. Nelerin değiştiğini öğrenmek için <https://docs.suggestions.gg/> adresindeki değişiklik günlüğümüzü okumanızı öneririz. Teşekkürler!",
   "message_commands.resolve.name": "Öneriyi Sonuçlandır",

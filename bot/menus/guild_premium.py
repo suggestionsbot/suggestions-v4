@@ -4,7 +4,7 @@ import commons
 from hikari.impl import LabelComponentBuilder
 
 import bot.constants
-from web.constants import REDIS_CLIENT
+from web.constants import REDIS_CLIENT, SERVING_DOMAIN
 import logging
 from collections.abc import Sequence
 from typing import cast, Literal
@@ -281,7 +281,7 @@ class GuildPremiumMenu:
                     hikari.impl.MessageActionRowBuilder(
                         components=[
                             hikari.impl.LinkButtonBuilder(
-                                url="https://dashboard.suggestions.gg/stripe/guilds/checkout",
+                                url=f"https://{SERVING_DOMAIN}/stripe/guilds/checkout",
                                 label=localisations.get_localized_string(
                                     "menus.guild_configuration.premium_menu.responses.premium_required.link",
                                     user_config.primary_language,

@@ -10,6 +10,7 @@ import hikari
 from lightbulb import DictLocalizationProvider
 
 from bot.exceptions import MissingTranslation
+from web.constants import SERVING_DOMAIN
 
 if typing.TYPE_CHECKING:
     from shared.tables import GuildConfigs
@@ -68,6 +69,7 @@ class Localisation:
 
             base_config = {**base_config, **guild_data}
 
+        base_config["DASHBOARD_URL"] = SERVING_DOMAIN
         return Template(content).safe_substitute(base_config)
 
     def get_localized_string(

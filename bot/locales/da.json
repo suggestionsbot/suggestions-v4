@@ -425,7 +425,7 @@
   "menus.view_voters_paginator.responses.page": "**Stemmer på forslag `$SID`**\n\n$DATA",
   "menus.view_voters_paginator.responses.page.footer": "**Stemmeoversigt**\nSide `$CURRENT`/`$TOTAL`",
   "message_addons.legacy_resolution_commands": "Vil du have flere måder at afgøre forslag på end bare at godkende eller afvise? Prøv `/afgør`!",
-  "message_addons.premium.notif_on_suggestion_resolution": "Vil du have en DM-notifikation, når forslag, du har stemt på, bliver afgjort af staff? Så tag et kig på vores premium-tilbud her: <https://dashboard.suggestions.gg/stripe/users/tokens>",
+  "message_addons.premium.notif_on_suggestion_resolution": "Vil du have en DM-notifikation, når forslag, du har stemt på, bliver afgjort af staff? Så tag et kig på vores premium-tilbud her: <https://$DASHBOARD_URL/stripe/users/tokens>",
   "message_addons.product_updates": "Vil du være med, når nye funktioner udkommer? Bliv medlem af vores Discord på <https://suggestions.gg/discord>",
   "message_addons.read_changelog": "Derudover vil vi gerne fortælle, at vi for nylig har udgivet en ny version af botten. Vi anbefaler at læse vores ændringslog på <https://docs.suggestions.gg/> for at se, hvad der er ændret. Tak!",
   "message_commands.resolve.name": "Afgør forslag",

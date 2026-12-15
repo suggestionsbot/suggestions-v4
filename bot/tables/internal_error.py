@@ -7,6 +7,7 @@ from piccolo.table import Table
 
 from shared.tables.mixins import AuditMixin
 from bot.utils import generate_id
+from web.constants import SERVING_DOMAIN
 
 
 class InternalErrors(AuditMixin, Table):
@@ -98,7 +99,7 @@ class InternalErrors(AuditMixin, Table):
     @property
     def url(self) -> str:
         """Return a URL to view in the dashboard."""
-        return f"https://dashboard.suggestions.gg/errors/{self.id}"
+        return f"https://{SERVING_DOMAIN}/errors/{self.id}"
 
     @property
     def otel_url(self) -> str:
