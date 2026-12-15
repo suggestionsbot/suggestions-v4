@@ -261,6 +261,7 @@ class SuggestionController(Controller):
         suggestion = await self._fetch_suggestion(guild_id, sid)
         context = await suggestion_context(suggestion)
         context["guild_id"] = guild_id
+        context["guild_name"] = await guild_name(request, guild_id)
         list_path = request.app.route_reverse("list_suggestions", guild_id=guild_id)
         back = ListFilters.from_params(MultiDict(parse_qsl(list_query or "")))
         context["list_url"] = back.url(list_path, selected=None)
