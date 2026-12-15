@@ -1,13 +1,23 @@
-{% macro base_item(display ,href, svg='') %}
-    <li class="nav-item">
-        <a class="nav-link" href="{{ href }}">
+{% macro base_item_content(display, svg) %}
     <span class="nav-link-icon d-md-none d-lg-inline-block">
         {{ svg|safe }}
     </span>
             <span class="nav-link-title">
         {{ display }}
     </span>
+{%- endmacro %}
+{#- No href: a button for a script to drive, hidden until that script shows it. -#}
+{% macro base_item(display, href=none, svg='', id=none) %}
+    <li class="nav-item">
+        {%- if href is none %}
+        <button type="button" class="nav-link w-100 text-start"{% if id %} id="{{ id }}"{% endif %} hidden>
+            {{- base_item_content(display, svg) }}
+        </button>
+        {%- else %}
+        <a class="nav-link" href="{{ href }}">
+            {{- base_item_content(display, svg) }}
         </a>
+        {%- endif %}
     </li>
 {%- endmacro %}
 {% macro start_dropdown(title, svg='') %}
@@ -113,8 +123,8 @@
                     {% endif %}
                     {{ end_dropdown() }}
                 {% else %}
-                    {{ base_item('Toggle theme', url_for('view_all_guilds'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-brightness-half"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M12 9a3 3 0 0 0 0 6v-6" /><path d="M6 6h3.5l2.5 -2.5l2.5 2.5h3.5v3.5l2.5 2.5l-2.5 2.5v3.5h-3.5l-2.5 2.5l-2.5 -2.5h-3.5v-3.5l-2.5 -2.5l2.5 -2.5l0 -3.5" /></svg>') }}
-                    {#                    {{ dropdown_item('Toggle theme', id='theme-toggle') }}#}
+                    {#- Label and click handler are set by the theme script in base.jinja. -#}
+                    {{ base_item('Toggle theme', svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-brightness-half"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M12 9a3 3 0 0 0 0 6v-6"></path><path d="M6 6h3.5l2.5 -2.5l2.5 2.5h3.5v3.5l2.5 2.5l-2.5 2.5v3.5h-3.5l-2.5 2.5l-2.5 -2.5h-3.5v-3.5l-2.5 -2.5l2.5 -2.5l0 -3.5"></path></svg>', id='theme-toggle') }}
                 {% endif %}
                 {% if request.scope.get('user') %}
                     {% if request.user.admin %}

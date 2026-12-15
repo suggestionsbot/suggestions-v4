@@ -55,6 +55,7 @@
             var root = document.documentElement;
             var device = window.matchMedia("(prefers-color-scheme: dark)");
             var button = null;
+            var label = null;
             var current;
             var chosen = null;
             try {
@@ -70,7 +71,7 @@
             function apply(theme) {
                 current = theme;
                 root.setAttribute("data-bs-theme", theme);
-                if (button) button.textContent = "Switch to " + (theme === "dark" ? "light" : "dark") + " theme";
+                if (label) label.textContent = "Switch to " + (theme === "dark" ? "light" : "dark") + " theme";
             }
 
             apply(preferred());
@@ -94,6 +95,8 @@
             document.addEventListener("DOMContentLoaded", function () {
                 button = document.getElementById("theme-toggle");
                 if (!button) return;
+                // A sidebar item keeps its icon: only its title changes.
+                label = button.querySelector(".nav-link-title") || button;
                 button.addEventListener("click", function () {
                     chosen = current === "dark" ? "light" : "dark";
                     try {
