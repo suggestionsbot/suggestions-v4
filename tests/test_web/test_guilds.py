@@ -773,3 +773,35 @@ async def test_prefix_roles_are_picked_like_channels(
     assert premium.getall("suggestions_prefix_roles") == ["111"]  # Mods, ticked
     assert premium.get("suggestions_prefix") == "New idea!"
     assert 'class="role-select' in resp.text  # the list box, not a <select multiple>
+
+
+@pytest.mark.usefixtures("patch_saq")
+async def test_guilds_page_shows_all_or_only_shared_guilds(
+    test_client: AsyncTestClient[Litestar],
+    patch_discord_get: AsyncMock,
+    redis_client: aioredis.Redis,
+) -> None:
+    """ "Shared Guilds" only lists the user's guilds that the bot is in too."""
+    without_bot = 67890
+    cookie = Given.user("member@suggestions.gg").session_cookie
+    when = BaseWhen()
+    when.bot_is_in_guild(GUILD_ID, redis_client)
+    when.patches_discord_get_requests(patch_discord_get)
+    when.user_discord_oauth.has_profile()
+    when.user_discord_oauth.contains_guild(GUILD_ID, permissions=MEMBER_PERMISSIONS)
+    when.user_discord_oauth.contains_guild(without_bot, permissions=MEMBER_PERMISSIONS)
+
+    every = await test_client.get("/guilds", cookies={"id": cookie})
+    assert every.status_code == 200  # noqa: PLR2004
+    assert f'href="/guilds/{GUILD_ID}"' in every.text
+    assert f'href="/guilds/{without_bot}"' in every.text
+    assert 'href="?guilds=all" aria-current="true">All Guilds' in every.text
+
+    shared = await test_client.get("/guilds?guilds=shared", cookies={"id": cookie})
+    assert shared.status_code == 200  # noqa: PLR2004
+    assert f'href="/guilds/{GUILD_ID}"' in shared.text
+    assert f'href="/guilds/{without_bot}"' not in shared.text
+    assert 'href="?guilds=shared" aria-current="true">Shared Guilds' in shared.text
+
+    unknown = await test_client.get("/guilds?guilds=everything", cookies={"id": cookie})
+    assert unknown.status_code == 400  # noqa: PLR2004

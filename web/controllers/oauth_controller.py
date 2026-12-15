@@ -96,6 +96,24 @@ class DiscordOAuth(DiscordOAuth2):
 
         return False
 
+    async def guilds_with_bot(self, guild_ids: list[int]) -> set[int]:
+        """Which of these guilds the bot is in, in one Redis round trip.
+
+        Reads the keys the bot keeps in Redis (bot/tasks/store_guilds_in_redis.py),
+        so it makes no Discord calls, however many guilds are asked about.
+        """
+        if not guild_ids:
+            return set()
+
+        found = await constants.REDIS_CLIENT.mget(
+            [f"bot:guilds:is_in:{guild_id}" for guild_id in guild_ids]
+        )
+        return {
+            guild_id
+            for guild_id, value in zip(guild_ids, found, strict=True)
+            if value is not None
+        }
+
     async def get_user_data_in_guild(
         self, token, *, user_id: int, guild_id: int
     ) -> dict | None:
@@ -134,13 +152,13 @@ class DiscordOAuth(DiscordOAuth2):
             await self.cache_set(cache_key, result)
         return result
 
-    async def get_user_guilds(
-        self, token, *, user_id: int
-    ) -> bool | dict[Any, Any] | int | list[Any] | list[dict[str, Any]]:
+    async def get_user_guilds(self, token, *, user_id: int) -> list[dict[str, Any]]:
+        """The user's guilds from Discord, sorted by name. Cached for five minutes."""
         cache_key = f"OAuth:list_of_user_guilds:{user_id}"
         data = await self.cache_get(cache_key)
         if data:
-            return data
+            # Only this method writes this key, and always a list of guilds.
+            return cast("list[dict[str, Any]]", data)
 
         async with self.get_httpx_client() as client:
             for attempt in range(2):
