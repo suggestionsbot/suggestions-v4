@@ -13,6 +13,7 @@ from bot.menus import SuggestionMenu
 from bot.tables import (
     CommandInvokes,
     CommandTypes,
+    InternalErrors,
     MessageAddons,
     PossibleMessageAddons,
 )
@@ -159,9 +160,9 @@ async def test_suggestion_in_another_guild_is_not_found(
     await create_suggestion()
     ctx = await invoke_vote(localisation, guild_id=GUILD_ID + 1)
 
-    assert await SuggestionVotes.count() == 0, (
-        "Expected no vote to be cast against another guild's suggestion"
-    )
+    assert (
+        await SuggestionVotes.count() == 0
+    ), "Expected no vote to be cast against another guild's suggestion"
     ctx.respond.assert_called_once_with(
         embed=utils.error_embed(NOT_FOUND_TITLE, NOT_FOUND_DESCRIPTION),
         ephemeral=True,
@@ -353,8 +354,29 @@ async def test_warns_about_recent_permission_issues(
 
     content = responded_content(ctx)
     assert content == f"{UP_VOTE_REGISTERED}\n\n{MISSING_PERMS_MESSAGE}"
-    assert await redis_client.get(key) is None, (
-        "Expected the warning to only be shown once"
+    assert (
+        await redis_client.get(key) is None
+    ), "Expected the warning to only be shown once"
+
+
+async def test_permission_warning_includes_the_error_id(
+    localisation: Localisation,
+    patch_saq: AsyncMock,  # noqa: ARG001
+    redis_client: aioredis.Redis,
+) -> None:
+    """Asserts the user is given the failure's error ID to quote to support."""
+    await create_suggestion()
+    internal_error = await InternalErrors.persist_error(
+        "Forbidden", command_name="Suggestion Message Edit", guild_id=GUILD_ID
+    )
+    key = f"errors:missing_suggestion_perms:{GUILD_ID}"
+    await redis_client.set(key, internal_error.id, ex=60)
+
+    ctx = await invoke_vote(localisation)
+
+    assert responded_content(ctx) == (
+        f"{UP_VOTE_REGISTERED}\n\n{MISSING_PERMS_MESSAGE}"
+        f"\n\nError ID {internal_error.id}"
     )
 
 

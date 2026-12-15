@@ -293,6 +293,17 @@ class SuggestionMenu:
                     guild_config.primary_language,
                 )
             )
+            # The key holds the failure's error ID when there is one. Checked
+            # against the table, as keys written before IDs were stored hold the
+            # guild's ID instead.
+            error_id = (
+                need_to_tell_user_about_perms.decode()
+                if isinstance(need_to_tell_user_about_perms, bytes)
+                else str(need_to_tell_user_about_perms)
+            )
+            if await InternalErrors.exists().where(InternalErrors.id == error_id):
+                content.write(f"\n\nError ID {error_id}")
+
             logger.debug(
                 "Telling user that there has been permissions issues recently",
                 extra={

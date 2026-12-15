@@ -209,6 +209,8 @@ async def edit_suggestion_message(
                 extra={"suggestion.id": suggestion_id},
             )
         except hikari.ForbiddenError as e:
+            from bot.tables import InternalErrors
+
             log.error(
                 "Encountered ForbiddenError when attempting to edit suggestion",
                 extra={
@@ -216,10 +218,18 @@ async def edit_suggestion_message(
                     "traceback": commons.exception_as_string(e),
                 },
             )
+            # So it shows on the guild's dashboard home under "Needs attention".
+            internal_error = await InternalErrors.persist_error(
+                e,
+                command_name="Suggestion Message Edit",
+                guild_id=guild_config.guild_id,
+                extra_info=f"Suggestion {suggestion_id}",
+            )
             await enqueue_traced(
                 SAQ_QUEUE,
                 "notify_guild_of_missing_suggestion_permissions",
                 guild_id=guild_config.guild_id,
+                error_id=internal_error.id,
             )
 
 

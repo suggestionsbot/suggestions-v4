@@ -17,9 +17,13 @@ logger = logging.getLogger(__name__)
 
 @traced_task
 async def notify_guild_of_missing_suggestion_permissions(
-    _: Context, guild_id: int
+    _: Context, guild_id: int, error_id: str | None = None
 ) -> None:
-    """Notify a guild that the bot is missing permissions to edit suggestions."""
+    """Notify a guild that the bot is missing permissions to edit suggestions.
+
+    ``error_id`` is the InternalErrors row for the failure: shown to the guild so
+    they can quote it to support.
+    """
     has_been_sent_key: str = f"errors:missing_suggestion_perms_sent:{guild_id}"
     has_been_sent = await constants.REDIS_CLIENT.get(has_been_sent_key)
     if has_been_sent:
@@ -33,6 +37,13 @@ async def notify_guild_of_missing_suggestion_permissions(
 
     guild_config: GuildConfigs = await configs.ensure_guild_config(guild_id)
     if guild_config.update_channel_id is not None:
+        from bot.tables import InternalErrors
+
+        internal_error = (
+            None
+            if error_id is None
+            else await InternalErrors.objects().get(InternalErrors.id == error_id)
+        )
         # Try just send a message first
         try:
             async with constants.DISCORD_REST_CLIENT.acquire(
@@ -49,6 +60,7 @@ async def notify_guild_of_missing_suggestion_permissions(
                             "errors.missing_suggestion_edit_permissions.description",
                             guild_config.primary_language,
                         ),
+                        internal_error_reference=internal_error,
                     ),
                 )
         except hikari.HikariError:
@@ -67,11 +79,11 @@ async def notify_guild_of_missing_suggestion_permissions(
             return
 
     # By this point put a message in redis and on next
-    # vote we will tell the user to bring it up
+    # vote we will tell the user to bring it up, with the error ID if there is one
     need_to_tell_user: str = f"errors:missing_suggestion_perms:{guild_id}"
     await constants.REDIS_CLIENT.set(
         need_to_tell_user,
-        guild_config.guild_id,
+        error_id or guild_config.guild_id,
         ex=timedelta(hours=6),
     )
     logger.debug(

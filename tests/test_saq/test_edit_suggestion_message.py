@@ -3,8 +3,10 @@
 import inspect
 from unittest.mock import AsyncMock, Mock
 
+import hikari
 import pytest
 
+from bot.tables import InternalErrors
 from shared.saq import suggestions as suggestions_jobs
 from shared.tables import Suggestions, SuggestionStateEnum
 from shared.utils import configs
@@ -68,3 +70,28 @@ async def test_a_pending_suggestion_keeps_its_buttons(as_components) -> None:
     kwargs = as_components.await_args_list[-1].kwargs
     assert kwargs["exclude_buttons"] is False
     assert kwargs["as_resolved"] is False
+
+
+async def test_a_permission_error_is_recorded_for_the_guild(
+    as_components, discord_rest, monkeypatch
+) -> None:
+    """The dashboard home lists a guild's recent internal errors under Needs attention."""
+    monkeypatch.setattr(suggestions_jobs, "enqueue_traced", AsyncMock())
+    discord_rest.edit_message.side_effect = hikari.ForbiddenError(
+        url="https://example.com", headers={}, raw_body=b"", message="test"
+    )
+    await make_suggestion("edit0003", SuggestionStateEnum.PENDING)
+
+    await run_edit("edit0003", exclude_buttons=False, as_resolved=False)
+
+    errors = await InternalErrors.objects().where(InternalErrors.guild_id == GUILD_ID)
+    assert len(errors) == 1
+    assert errors[0].error_name == "ForbiddenError"
+    assert errors[0].command_name == "Suggestion Message Edit"
+    assert errors[0].extra_info == "Suggestion edit0003"
+    # The guild is still told, now with the error ID to quote to support.
+    suggestions_jobs.enqueue_traced.assert_awaited_once()
+    assert suggestions_jobs.enqueue_traced.await_args.kwargs == {
+        "guild_id": GUILD_ID,
+        "error_id": errors[0].id,
+    }
