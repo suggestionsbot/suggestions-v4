@@ -1,0 +1,536 @@
+{% extends "base.jinja" %}
+{% import "discord/components.jinja" as dc with context %}
+{% import "guilds/suggestions/macros.jinja" as sl with context %}
+{% block title %}Suggestions | {{ guild_name }}{% endblock %}
+{% block skip_link %}<a class="visually-hidden-focusable" href="#main">Skip to content</a>{% endblock %}
+{#- Vote emojis and local times, as on the suggestion page. -#}
+{% block head %}{% include "discord/include_assets.jinja" %}{% endblock %}
+
+{% macro action_hidden_inputs() -%}
+    {{ csrf_input | safe }}
+    {% for name, value in action_inputs %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+    <input type="hidden" name="expected_state" value="{{ selected.suggestion.state_raw }}">
+    <input type="hidden" name="expected_note" value="{{ selected.expected_note }}">
+{%- endmacro %}
+
+{#- Shown only when the guild allows anonymous moderators, as in the bot. -#}
+{% macro anonymous_option(id) -%}
+    {% if selected.suggestion.guild_configuration.allow_anonymous_moderators %}
+        <label class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="anonymously" value="1" id="{{ id }}"
+                   aria-describedby="{{ id }}-hint"{% if values.anonymously %} checked{% endif %}>
+            <span class="form-check-label">Act anonymously</span>
+            <span class="form-check-description" id="{{ id }}-hint">Shows "Anonymous" instead of your name.</span>
+        </label>
+    {% endif %}
+{%- endmacro %}
+
+{#- The selected suggestion's actions. Rendered twice: beside the list from xl up
+    (p=""), and under the selected row below that (p="inline-"); only one shows,
+    and p keeps their ids apart. Every form posts back to #actions: below xl that is
+    the panel under the row, so the page reopens at it. From xl up it's hidden, so
+    the browser doesn't jump at all, and the panel shows beside the list. -#}
+{#- Confirms removing the selected suggestion's moderator note: Tabler's danger
+    modal, opened by Tabler's own JS. It's rendered once, as a direct child of <body>
+    (see the end of the content block), not in a panel: the side panel is
+    position-sticky, which makes its own stacking context, so a modal inside it sat
+    under Bootstrap's backdrop and couldn't be clicked. It holds its own form, as
+    forms can't nest. -#}
+{% macro remove_note_modal() -%}
+    <div class="modal modal-blur fade" id="note-remove-modal" tabindex="-1"
+         aria-labelledby="note-remove-title" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+                <div class="modal-status bg-danger"></div>
+                <div class="modal-body text-center py-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon mb-2 text-danger icon-lg" width="24" height="24"
+                         viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                        <path d="M12 9v4"></path>
+                        <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"></path>
+                        <path d="M12 16h.01"></path>
+                    </svg>
+                    <h3 id="note-remove-title">Remove the note?</h3>
+                    <div class="text-secondary">
+                        The moderator note on {{ selected.suggestion.sID }} will be removed. It can't be brought back.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="w-100">
+                        <div class="row">
+                            <div class="col">
+                                <button type="button" class="btn w-100" data-bs-dismiss="modal">Cancel</button>
+                            </div>
+                            <div class="col">
+                                <form method="post"
+                                      action="{{ url_for('suggestion_note_remove', guild_id=guild_id, sid=selected.suggestion.sID) }}#actions">
+                                    {{ action_hidden_inputs() }}
+                                    <button type="submit" class="btn btn-danger w-100">Remove note</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{%- endmacro %}
+
+{% macro panel(p, alerts_html) -%}
+    {% set back_to_panel = "#actions" %}
+    {#- Resolving a pending one is a deliberate choice: nothing pre-picked. A resolved
+        one starts on its current resolution, so its note can be fixed on its own. -#}
+    {% set chosen = values.resolution if values.resolution in resolutions|map(attribute='value')|list
+        else (none if selected.pending else selected.suggestion.state.value) %}
+    <div class="card">
+        <div class="card-header gap-2">
+            <h2 id="{{ p }}panel-title" class="card-title font-monospace">
+                <span class="visually-hidden">Actions for suggestion </span>{{ selected.suggestion.sID }}</h2>
+            {{ sl.state_badge(selected.suggestion.state) }}
+            <div class="card-actions">
+                <a class="btn btn-sm"
+                   href="{{ filters.url(base_url, selected=None) }}#row-{{ selected.suggestion.sID }}">Close<span
+                        class="visually-hidden"> actions for {{ selected.suggestion.sID }}</span></a>
+            </div>
+        </div>
+        <div class="card-body">
+            {{ alerts_html }}
+            {#- Discord's formatting, as the suggestion page shows it. -#}
+            <div class="dc-md mb-2 text-break">{{ selected.text|markdown }}</div>
+            <p class="text-secondary small mb-0">
+                {{ sl.name(selected.submitter) }} ·
+                {{ dc.time(selected.created.unix, "R", selected.created.text, selected.created.iso) }} ·
+                <a href="{{ url_for('view_suggestion', guild_id=guild_id, sid=selected.suggestion.sID) ~ "?" ~ back_query }}">Open
+                    full page<span class="visually-hidden"> for {{ selected.suggestion.sID }}</span></a>
+            </p>
+        </div>
+
+        {#- Moderator note: the current one is in the box, ready to edit. -#}
+        {% set note_value = values.moderator_note if 'moderator_note' in values else (selected.suggestion.moderator_note or '') %}
+        <form class="card-body" method="post"
+              action="
+
+                      {{ url_for('suggestion_note', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
+              aria-labelledby="{{ p }}note-heading">
+            {{ action_hidden_inputs() }}
+            <h3 id="{{ p }}note-heading" class="card-title">Moderator note</h3>
+            {% if selected.suggestion.moderator_note %}
+                <p class="text-secondary small">Added by {{ sl.name(selected.moderator) }}</p>
+            {% endif %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ p }}note-field">
+                    {%- if selected.suggestion.moderator_note %}Note{% else %}Add a note{% endif -%}
+                </label>
+                <textarea id="{{ p }}note-field" name="moderator_note" rows="3" class="form-control
+                          {%- if errors.moderator_note %} is-invalid{% endif %}"
+                          maxlength="{{ max_note_length }}"
+                          aria-describedby="
+                                  {% if errors.moderator_note %}{{ p }}note-error {% endif %}{{ p }}note-hint">
+                    {{- note_value -}}</textarea>
+                {% if errors.moderator_note %}
+                    <p id="{{ p }}note-error" class="invalid-feedback d-block"
+                       role="alert">{{ errors.moderator_note }}</p>
+                {% endif %}
+                <p id="{{ p }}note-hint" class="form-hint mb-0">
+                    Visible to everyone who can see the suggestion. Up to {{ max_note_length }} characters.
+                </p>
+            </div>
+            {{ anonymous_option(p ~ "note-anonymous") }}
+            <button type="submit" class="btn w-100">
+                {%- if selected.suggestion.moderator_note %}Save note{% else %}Add note{% endif -%}
+            </button>
+            {% if selected.suggestion.moderator_note %}
+                {#- Opens remove_note_modal(), rendered once at the end of the page. -#}
+                <button type="button" class="btn btn-outline-danger w-100 mt-2"
+                        data-bs-toggle="modal" data-bs-target="#note-remove-modal">Remove note
+                </button>
+            {% endif %}
+        </form>
+        {#- Resolve / change resolution -#}
+        {% set resolved_note = values.resolved_note if 'resolved_note' in values else (selected.suggestion.resolved_note or '') %}
+        <form class="card-body" method="post"
+              action="
+
+                      {{ url_for('suggestion_resolve', guild_id=guild_id, sid=selected.suggestion.sID) }}{{ back_to_panel }}"
+              aria-labelledby="{{ p }}resolve-heading">
+            {{ action_hidden_inputs() }}
+            <h3 id="{{ p }}resolve-heading" class="card-title">
+                {%- if selected.pending %}Resolve{% else %}Change resolution{% endif -%}
+            </h3>
+            {% if not selected.pending %}
+                <p class="text-secondary small">Resolved by {{ sl.name(selected.resolved_by) }}</p>
+            {% endif %}
+            <fieldset class="mb-3"{% if errors.resolution %} aria-describedby="{{ p }}resolve-error"{% endif %}>
+                <legend class="form-label">{% if selected.pending %}Resolve as{% else %}Change to{% endif %}</legend>
+                {#- Tabler's selectgroup: each button as wide as its own label. -#}
+                <div class="form-selectgroup">
+                    {% for state in resolutions %}
+                        {% set current = not selected.pending and state is sameas selected.suggestion.state %}
+                        <label class="form-selectgroup-item">
+                            <input type="radio" class="form-selectgroup-input" name="resolution" required
+                                   id="{{ p }}resolution-{{ state.value|lower }}" value="{{ state.value }}"
+                                    {%- if chosen == state.value %} checked{% endif %}>
+                            <span class="form-selectgroup-label">
+                                {{- state.value }}{% if current %} (current){% endif -%}
+                            </span>
+                        </label>
+                    {% endfor %}
+                </div>
+                {% if errors.resolution %}
+                    <p id="{{ p }}resolve-error" class="invalid-feedback d-block mb-0"
+                       role="alert">{{ errors.resolution }}</p>
+                {% endif %}
+            </fieldset>
+            <div class="mb-3">
+                <label class="form-label" for="{{ p }}resolve-note">Resolution note</label>
+                <textarea id="{{ p }}resolve-note" name="resolved_note" rows="3" class="form-control
+                          {%- if errors.resolved_note %} is-invalid{% endif %}"
+                          maxlength="{{ max_note_length }}"
+                          placeholder="e.g. Thanks! We'll set this up this weekend."
+                          aria-describedby="
+
+
+
+
+
+
+
+
+
+                                  {% if errors.resolved_note %}{{ p }}resolve-note-error {% endif %}{{ p }}resolve-hint">
+                    {{- resolved_note -}}</textarea>
+                {% if errors.resolved_note %}
+                    <p id="{{ p }}resolve-note-error" class="invalid-feedback d-block"
+                       role="alert">{{ errors.resolved_note }}</p>
+                {% endif %}
+                <p id="{{ p }}resolve-hint" class="form-hint mb-0">
+                    Optional, shown on the suggestion. Up to {{ max_note_length }} characters.<br>
+                    {% if not selected.pending %} Clear it to remove the
+                        current note. To change only the note, keep the current resolution.{% endif %}
+
+                </p>
+            </div>
+            {{ anonymous_option(p ~ "resolve-anonymous") }}
+            <button type="submit" class="btn btn-primary w-100">
+                {%- if selected.pending %}Resolve suggestion{% else %}Save resolution{% endif -%}
+            </button>
+        </form>
+    </div>
+{%- endmacro %}
+
+{% block content %}
+{#- Flashes can only be read once: keep them for wherever they show. -#}
+{% set alerts_html %}{% include 'alerts.jinja' %}{% endset %}
+{#- Below xl the panel opens under its row, if that row is on this page. -#}
+{% set selected_in_rows = selected and page.rows|selectattr('sid', 'equalto', selected.suggestion.sID)|list %}
+<div class="page">
+    <main class="page-wrapper" id="main">
+        <div class="page-header d-print-none">
+            <div class="container-xl">
+                <a class="d-inline-flex align-items-center gap-1 mb-2 small"
+                   href="{{ url_for('view_guild', guild_id=guild_id) }}">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-1" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true">
+                        <path d="M5 12l14 0"></path>
+                        <path d="M5 12l6 6"></path>
+                        <path d="M5 12l6 -6"></path>
+                    </svg>
+                    Back to {{ guild_name }} overview</a>
+                <div class="page-pretitle">{{ guild_name }}</div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h1 class="page-title">Suggestions</h1>
+                    {% if is_admin %}<span class="badge bg-blue text-blue-fg">Admin view</span>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="page-body">
+            <div class="container-xl">
+                {#- With a suggestion selected, results show in its panel instead. -#}
+                {% if not selected %}{{ alerts_html }}{% endif %}
+
+                {#- ===== Toolbar: one GET form, one button, server-rendered results ===== -#}
+                <search aria-label="Search, filter and sort suggestions" class="d-block mb-3">
+                    <form id="suggestion-filters" method="get" action="{{ base_url }}" novalidate>
+                        {% if filters.selected %}
+                            <input type="hidden" name="selected" value="{{ filters.selected }}">
+                        {% endif %}
+                        {#- From the guild home's My suggestions tab (the viewer's own; see
+                                ListFilters.mine). Searching keeps it; Clear filters drops it. -#}
+                        {% if filters.mine %}<input type="hidden" name="mine" value="1">{% endif %}
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-lg">
+                                <label class="form-label" for="filter-q">Search</label>
+                                <div class="input-icon">
+                                        <span class="input-icon-addon">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                                 viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+                                                    stroke="none" d="M0 0h24v24H0z" fill="none"></path><path
+                                                    d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"></path><path
+                                                    d="M21 21l-6 -6"></path></svg>
+                                        </span>
+                                    <input type="search" id="filter-q" name="q" class="form-control"
+                                           value="{{ filters.raw_query }}"
+                                           maxlength="{{ max_query_length }}"
+                                           placeholder="Text, sID or submitter" autocomplete="off"
+                                           aria-describedby="toolbar-hint">
+                                </div>
+                            </div>
+                            {#- States: a dropdown of checkboxes, every one ticked until some
+                                    aren't. Tabler's own dropdown, which the sidebar uses too. -#}
+                            <div class="col-6 col-md-4 col-lg-auto">
+                                <label class="form-label" for="filter-state">State</label>
+                                <div class="dropdown">
+                                    <button type="button" id="filter-state"
+                                            class="form-select text-start text-truncate"
+                                            data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                                            aria-expanded="false" aria-describedby="toolbar-hint">
+                                        {{- filters.states_label() -}}
+                                    </button>
+                                    <div class="dropdown-menu" aria-labelledby="filter-state">
+                                        {% for state in filter_states %}
+                                            {% set value = state.value|lower %}
+                                            <label class="dropdown-item gap-2">
+                                                <input type="checkbox" id="state-{{ value }}" name="state"
+                                                       value="{{ value }}" class="form-check-input m-0"
+                                                       {% if filters.shows(state) %}checked{% endif %}>
+                                                {{ sl.state_badge(state) }}
+                                                <span class="text-secondary ms-auto"><span
+                                                        class="visually-hidden">, </span>{{ page.state_counts[state] }}</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-auto">
+                                <label class="form-label" for="filter-sort">Sort</label>
+                                <select id="filter-sort" name="sort" class="form-select"
+                                        aria-describedby="toolbar-hint">
+                                    {% for value, label in sorts.items() %}
+                                        <option value="{{ value }}"
+                                                {% if filters.sort == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-4 col-lg-auto">
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                         viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path
+                                                stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                        <path
+                                                d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"></path>
+                                        <path
+                                                d="M21 21l-6 -6"></path>
+                                    </svg>
+                                    Search
+                                </button>
+                            </div>
+                        </div>
+
+                        <p id="toolbar-hint" class="form-hint mt-2 mb-0">
+                            Search applies the text, states and sort together. Searches must be
+                            {{ min_query_length }} to {{ max_query_length }} characters.
+                            {% if filters.query_too_short %}
+                                <strong>"{{ filters.raw_query }}" is too short, so it wasn't searched.</strong>
+                            {% elif filters.query_too_long %}
+                                <strong>That search is over {{ max_query_length }} characters, please keep it within the
+                                    limit and try again.</strong>
+                            {% endif %}
+                        </p>
+                    </form>
+                </search>
+
+                {% if selected and not selected_in_rows %}
+                    {#- Not on this page (filtered out, or changed meanwhile): below xl
+                            the panel, and what it has to say, goes here instead. -#}
+                    <div id="actions" class="d-xl-none mb-3">{{ panel("inline-", alerts_html) }}</div>
+                {% endif %}
+
+                <div class="row g-3">
+                    {#- ===== The list ===== -#}
+                    <section class="col-12{% if is_admin %} col-xl-8{% endif %}" aria-labelledby="list-heading">
+                        <div class="card">
+                            <div class="card-header flex-wrap gap-2">
+                                <h2 id="list-heading" class="visually-hidden">Suggestion list</h2>
+                                <span id="results-status">
+                                        {%- if page.total -%}
+                                            Showing <strong>{{ page.first }}–{{ page.last }}</strong> of
+                                            {{ page.total }}
+                                        {%- else -%}
+                                            No suggestions
+                                        {%- endif -%}
+                                    {%- if filters.any_active %}<span aria-hidden="true"> · </span>
+                                        {{ filters.summary() }}{% endif -%}
+                                    </span>
+                                {% if filters.any_active %}
+                                    <a class="btn btn-link p-0" href="{{ clear_url }}">Clear filters</a>
+                                {% endif %}
+                                <span class="ms-auto text-secondary small">
+                                        {%- if is_admin %}Select a suggestion to act on it{% else %}Click a suggestion
+                                            to open it{% endif -%}
+                                    </span>
+                            </div>
+
+                            {% if page.rows %}
+                                {% call sl.table("Suggestions, " ~ filters.summary() if filters.any_active else "Suggestions", date_column) %}
+                                    {% for row in page.rows %}
+                                        {% if is_admin %}
+                                            {% set is_selected = selected and selected.suggestion.sID == row.sid %}
+                                            {{ sl.row(row, filters.url(base_url, selected=row.sid) ~ "#actions",
+                                                          select=true, is_selected=is_selected, date_column=date_column) }}
+                                            {% if is_selected %}
+                                                {#- Below xl the panel opens right under its row. table-striped
+                                                        colours rows by position, hidden ones included, so a second,
+                                                        always-hidden row keeps the rows after it on the right colour. -#}
+                                                <tr id="actions" class="d-xl-none">
+                                                    <td colspan="5" class="p-2">{{ panel("inline-", alerts_html) }}</td>
+                                                </tr>
+                                                <tr class="d-none" aria-hidden="true"></tr>
+                                            {% endif %}
+                                        {% else %}
+                                            {{ sl.row(row, url_for('view_suggestion', guild_id=guild_id, sid=row.sid) ~ "?" ~ back_query,
+                                                          date_column=date_column) }}
+                                        {% endif %}
+                                    {% endfor %}
+                                {% endcall %}
+                            {% else %}
+                                <div class="empty">
+                                    <div class="empty-icon">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24"
+                                             viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path
+                                                    stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                            <path
+                                                    d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"></path>
+                                            <path
+                                                    d="M21 21l-6 -6"></path>
+                                            <path d="M8 10h4"></path>
+                                        </svg>
+                                    </div>
+                                    <h3 class="empty-title">No suggestions found</h3>
+                                    <p class="empty-subtitle text-secondary">
+                                        {%- if filters.any_active %}No suggestions match these filters.{% else %}This
+                                            server has no suggestions yet.{% endif -%}
+                                    </p>
+                                </div>
+                            {% endif %}
+
+                            <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+                                    <span class="text-secondary small">
+                                        {%- if page.pages > 1 %}Page {{ page.page }} of {{ page.pages }}. {% endif -%}
+                                        Changes made in Discord can take up to 30 seconds to show here.
+                                    </span>
+                                {% if page.pages > 1 %}
+                                    <nav class="ms-auto" aria-label="Pagination">
+                                        <ul class="pagination m-0">
+                                            {% if page.page > 1 %}
+                                                <li class="page-item"><a class="page-link"
+                                                                         href="{{ filters.url(base_url, page=page.page - 1) }}">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24"
+                                                         height="24" viewBox="0 0 24 24" stroke-width="2"
+                                                         stroke="currentColor" fill="none" stroke-linecap="round"
+                                                         stroke-linejoin="round" aria-hidden="true">
+                                                        <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                        <path d="M15 6l-6 6l6 6"></path>
+                                                    </svg>
+                                                    Previous<span class="visually-hidden"> page</span></a></li>
+                                            {% else %}
+                                                <li class="page-item disabled"><span class="page-link"><svg
+                                                        xmlns="http://www.w3.org/2000/svg" class="icon" width="24"
+                                                        height="24" viewBox="0 0 24 24" stroke-width="2"
+                                                        stroke="currentColor" fill="none" stroke-linecap="round"
+                                                        stroke-linejoin="round" aria-hidden="true"><path stroke="none"
+                                                                                                         d="M0 0h24v24H0z"
+                                                                                                         fill="none"></path><path
+                                                        d="M15 6l-6 6l6 6"></path></svg>Previous</span></li>
+                                            {% endif %}
+                                            {% for n in range([1, page.page - 2]|max, [page.pages, page.page + 2]|min + 1) %}
+                                                <li class="page-item{% if n == page.page %} active{% endif %}">
+                                                    <a class="page-link" href="{{ filters.url(base_url, page=n) }}"
+                                                       {% if n == page.page %}aria-current="page"{% endif %}><span
+                                                            class="visually-hidden">Page </span>{{ n }}</a>
+                                                </li>
+                                            {% endfor %}
+                                            {% if page.page < page.pages %}
+                                                <li class="page-item"><a class="page-link"
+                                                                         href="{{ filters.url(base_url, page=page.page + 1) }}">Next<span
+                                                        class="visually-hidden"> page</span>
+                                                    <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24"
+                                                         height="24" viewBox="0 0 24 24" stroke-width="2"
+                                                         stroke="currentColor" fill="none" stroke-linecap="round"
+                                                         stroke-linejoin="round" aria-hidden="true">
+                                                        <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                        <path d="M9 6l6 6l-6 6"></path>
+                                                    </svg>
+                                                </a></li>
+                                            {% else %}
+                                                <li class="page-item disabled"><span class="page-link">Next<svg
+                                                        xmlns="http://www.w3.org/2000/svg" class="icon" width="24"
+                                                        height="24" viewBox="0 0 24 24" stroke-width="2"
+                                                        stroke="currentColor" fill="none" stroke-linecap="round"
+                                                        stroke-linejoin="round" aria-hidden="true"><path stroke="none"
+                                                                                                         d="M0 0h24v24H0z"
+                                                                                                         fill="none"></path><path
+                                                        d="M9 6l6 6l-6 6"></path></svg></span></li>
+                                            {% endif %}
+                                        </ul>
+                                    </nav>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </section>
+
+                    {#- ===== Admin actions, from xl up =====
+                            A sticky column beside the list. Selecting a row is a plain link to
+                            ?selected=<sid>#actions: the server renders the panel. #actions is
+                            the hidden inline panel at this size, so the page doesn't jump. -#}
+                    {% if is_admin %}
+                        <div class="col-xl-4 d-none d-xl-block">
+                            {#- position-sticky, not sticky-top: that one's z-index (1020) would put
+                                    this over the State dropdown's menu (1000). -#}
+                            <aside id="actions-panel" class="position-sticky top-0" aria-labelledby="panel-title">
+                                {% if selected %}
+                                    {{ panel("", alerts_html) }}
+                                {% else %}
+                                    <div class="card">
+                                        <div class="empty">
+                                            <div class="empty-icon">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24"
+                                                     height="24"
+                                                     viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"
+                                                     fill="none"
+                                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path
+                                                            stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                    <path
+                                                            d="M9 11l3 3l8 -8"></path>
+                                                    <path
+                                                            d="M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"></path>
+                                                </svg>
+                                            </div>
+                                            <h2 id="panel-title" class="empty-title">No suggestion selected</h2>
+                                            <p class="empty-subtitle text-secondary">Select a suggestion to resolve it
+                                                or add a note.</p>
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </aside>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+{#- Outside every wrapper, so Bootstrap's backdrop sits under it. -#}
+{% if selected and selected.suggestion.moderator_note %}{{ remove_note_modal() }}{% endif %}
+{% endblock content %}

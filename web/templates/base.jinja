@@ -15,21 +15,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
     <meta http-equiv="X-UA-Compatible" content="ie=edge"/>
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
+    <!--suppress HtmlUnknownTarget -->
     <link rel="icon" href="/static/favicon.ico" nonce="{{ csp_nonce }}">
     <!-- CSS files -->
     <script
-            src="https://cdn.jsdelivr.net/npm/@tabler/core@1.7.0/dist/js/tabler.min.js" nonce="{{ csp_nonce }}">
+            src="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/js/tabler.min.js" nonce="{{ csp_nonce }}">
     </script>
     <link rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/@tabler/core@1.7.0/dist/css/tabler.min.css" nonce="{{ csp_nonce }}"/>
+          href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css" nonce="{{ csp_nonce }}"/>
     <link rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/@tabler/core@1.7.1/dist/css/tabler-themes.min.css"
+          href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler-themes.min.css"
           nonce="{{ csp_nonce }}"/>
-      <script async nonce="{{ csp_nonce }}" src="https://ruru.ouch.nz/r/5hc0QNT4eL1Cy86YgMfOq.js"></script>
-<script nonce="{{ csp_nonce }}">
-  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
-  plausible.init({ endpoint: "https://ruru.ouch.nz/r/e" })
-</script>
+    <!--suppress JSUnresolvedLibraryURL -->
+    <script async nonce="{{ csp_nonce }}" src="https://ruru.ouch.nz/r/5hc0QNT4eL1Cy86YgMfOq.js"></script>
+    <script nonce="{{ csp_nonce }}">
+        window.plausible = window.plausible || function () {
+            (plausible.q = plausible.q || []).push(arguments)
+        }, plausible.init = plausible.init || function (i) {
+            plausible.o = i || {}
+        };
+        plausible.init({endpoint: "https://ruru.ouch.nz/r/e"})
+    </script>
     <style nonce="{{ csp_nonce }}">
         @import url('https://rsms.me/inter/inter.css');
 

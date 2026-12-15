@@ -68,7 +68,7 @@ class AuthController(Controller):
             )
             return self._render_template(
                 request,
-                te,
+                template,
                 status_code=400,
             )
 

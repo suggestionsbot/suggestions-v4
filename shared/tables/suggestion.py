@@ -1,8 +1,12 @@
 from hikari.api import TextDisplayComponentBuilder
+import contextlib
 import io
+import logging
 import time
 import typing
+from dataclasses import dataclass
 from enum import Enum
+from typing import cast
 
 import hikari
 from hikari.impl import ContainerComponentBuilder, MessageActionRowBuilder
@@ -39,7 +43,10 @@ from shared.tables import (
     UserConfigs,
 )
 from shared.tables.mixins import AuditMixin
+from shared.tables.mixins.audit import utc_now
 from bot.utils import generate_id
+
+logger = logging.getLogger(__name__)
 
 
 class SuggestionStateEnum(Enum):
@@ -49,6 +56,35 @@ class SuggestionStateEnum(Enum):
     CLEARED = "Cleared"
     IMPLEMENTED = "Implemented"
     DUPLICATE = "Duplicate"
+
+    @classmethod
+    def get_resolved_states(cls):
+        return frozenset(SuggestionStateEnum) - {
+            SuggestionStateEnum.PENDING,
+            SuggestionStateEnum.CLEARED,
+        }
+
+
+class ResolveOutcome(Enum):
+    NOT_ALLOWED_ANONYMOUS = "not_allowed_anonymous"
+    """The guild doesn't allow anonymous moderators. Nothing was changed."""
+    KEPT_LOGS = "kept_logs"
+    """Resolved; the message is edited in place shortly (the guild keeps logs, or
+    this changed an existing resolution)."""
+    NO_LOG_CHANNEL = "no_log_channel"
+    """The guild doesn't keep logs and has no log channel to move it to. Nothing
+    was changed."""
+    CANT_GET_LOG_CHANNEL = "cant_get_log_channel"
+    """Resolved in the database, but the log channel couldn't be used."""
+    MOVED_TO_LOG = "moved_to_log"
+    """Resolved and posted in the log channel."""
+
+
+@dataclass(slots=True)
+class ResolveResult:
+    outcome: ResolveOutcome
+    missing_suggestion_channel_perms: bool = False
+    """Couldn't delete the original message from the suggestions channel."""
 
 
 class Suggestions(Table, AuditMixin):
@@ -190,32 +226,53 @@ class Suggestions(Table, AuditMixin):
 
     async def vote_counts(self) -> tuple[int, int, int]:
         """(up votes, down votes, neutral votes) in one query."""
+        counts = await Suggestions.vote_counts_for([self.id])
+        return counts[self.id]
+
+    @classmethod
+    async def vote_counts_for(
+        cls, suggestion_ids: list[int]
+    ) -> dict[int, tuple[int, int, int]]:
+        """(up votes, down votes, neutral votes) for each suggestion id, in one query.
+
+        Every id is in the result, with (0, 0, 0) when it has no votes.
+        """
         from shared.tables import SuggestionVotes, SuggestionsVoteTypeEnum
 
+        if not suggestion_ids:
+            return {}
+
+        order = (
+            SuggestionsVoteTypeEnum.UpVote.value,
+            SuggestionsVoteTypeEnum.DownVote.value,
+            SuggestionsVoteTypeEnum.NeutralVote.value,
+        )
+        counts: dict[int, list[int]] = {sid: [0, 0, 0] for sid in suggestion_ids}
         rows = await (
-            SuggestionVotes.select(SuggestionVotes.vote_type, Count())
-            .where(SuggestionVotes.suggestion == self)
-            .group_by(SuggestionVotes.vote_type)
+            SuggestionVotes.select(
+                SuggestionVotes.suggestion, SuggestionVotes.vote_type, Count()
+            )
+            .where(SuggestionVotes.suggestion.is_in(suggestion_ids))
+            .group_by(SuggestionVotes.suggestion, SuggestionVotes.vote_type)
         )
-        counts = {row["vote_type"]: row["count"] for row in rows}
-        return (
-            counts.get(SuggestionsVoteTypeEnum.UpVote.value, 0),
-            counts.get(SuggestionsVoteTypeEnum.DownVote.value, 0),
-            counts.get(SuggestionsVoteTypeEnum.NeutralVote.value, 0),
-        )
+        for row in rows:
+            if row["vote_type"] in order:
+                counts[row["suggestion"]][order.index(row["vote_type"])] = row["count"]
+
+        return {sid: (up, down, neutral) for sid, (up, down, neutral) in counts.items()}
 
     @property
     def color(self) -> hikari.Color:
         if self.state is SuggestionStateEnum.REJECTED:
             return REJECTED_COLOR
 
-        elif self.state is SuggestionStateEnum.APPROVED:
+        if self.state is SuggestionStateEnum.APPROVED:
             return APPROVED_COLOR
 
-        elif self.state is SuggestionStateEnum.IMPLEMENTED:
+        if self.state is SuggestionStateEnum.IMPLEMENTED:
             return IMPLEMENTED_COLOR
 
-        elif self.state is SuggestionStateEnum.DUPLICATE:
+        if self.state is SuggestionStateEnum.DUPLICATE:
             return DUPLICATE_COLOR
 
         return PENDING_COLOR
@@ -325,6 +382,178 @@ class Suggestions(Table, AuditMixin):
             guild_id=self.guild_id,
             scheduled=time.time() + 5,
         )
+
+    async def resolve(  # noqa: PLR0912, PLR0915, C901 - ported from the bot
+        self,
+        *,
+        state: SuggestionStateEnum,
+        note: str | None,
+        anonymously: bool,
+        resolver_id: int,
+        resolver_display_name: str | None,
+        rest: hikari.api.RESTClient,
+        localisations: Localisation,
+    ) -> ResolveResult:
+        """Resolve (or re-resolve) this suggestion and update Discord to match.
+
+        Shared by the bot's commands and the web dashboard. It never responds to
+        anyone: it reports what happened, for each caller to word in its own way.
+
+        Uses the guild config that fetch_suggestion() loads with it so must be set.
+        """
+        if self.guild_configuration is None:
+            raise ValueError("Suggestion must be fetched with foreign keys to resolve")
+
+        logger.debug(
+            "Attempting to resolve suggestion %s",
+            self.sID,
+            extra={
+                "suggestion.id": self.sID,
+                "interaction.guild.id": self.guild_configuration.guild_id,
+            },
+        )
+        if anonymously and not self.guild_configuration.allow_anonymous_moderators:
+            return ResolveResult(ResolveOutcome.NOT_ALLOWED_ANONYMOUS)
+
+        # Changing an existing resolution: its message has already been resolved (moved
+        # to the log channel, or kept in place), so edit it rather than posting again.
+        already_resolved = (
+            self.state is not SuggestionStateEnum.PENDING
+            and self.channel_id is not None
+            and self.message_id is not None
+        )
+        # Otherwise it moves to the log channel, which needs one: refuse before
+        # changing anything, as the bot's reply asks for one to be set first.
+        moves_to_log = not (self.guild_configuration.keep_logs or already_resolved)
+        if moves_to_log and self.guild_configuration.log_channel_id is None:
+            return ResolveResult(ResolveOutcome.NO_LOG_CHANNEL)
+
+        self.state = state
+        self.resolved_at = utc_now()
+        self.resolved_note = note
+        self.resolved_by = resolver_id
+        self.resolved_by_display_text = utils.generate_author_text(
+            resolver_display_name, resolver_id, is_anonymous=anonymously
+        )
+        await self.save()
+
+        # Archive thread if required
+        if self.guild_configuration.auto_archive_threads and self.thread_id:
+            try:
+                thread = await rest.fetch_channel(self.thread_id)
+                thread = cast("hikari.GuildThreadChannel", thread)
+            except (hikari.NotFoundError, hikari.ForbiddenError):
+                # Failing to archive a thread isn't worth stopping the resolution for.
+                pass
+
+            else:
+                if not thread.is_archived and not thread.is_locked:
+                    with contextlib.suppress(hikari.NotFoundError, hikari.ForbiddenError):
+                        await thread.send(
+                            localisations.get_localized_string(
+                                "commands.resolve.responses.locking_thread",
+                                self.guild_configuration.primary_language,
+                            ),
+                        )
+
+                    with contextlib.suppress(hikari.NotFoundError, hikari.ForbiddenError):
+                        await thread.edit(locked=True, archived=True)
+                        logger.debug(
+                            "Locked thread for suggestion %s",
+                            self.sID,
+                            extra={
+                                "suggestion.id": self.sID,
+                                "interaction.guild.id": self.guild_configuration.guild_id,
+                            },
+                        )
+
+        # Edit message inline with guild configuration, or (a changed resolution)
+        # where it already is.
+        if not moves_to_log:
+            await self.queue_message_edit(exclude_buttons=True, as_resolved=True)
+            await self.notify_users_of_resolution()
+            return ResolveResult(ResolveOutcome.KEPT_LOGS)
+
+        # Need to delete from the original channel and move to new one
+        try:
+            log_channel = await rest.fetch_channel(
+                self.guild_configuration.log_channel_id
+            )
+            log_channel = cast("hikari.GuildTextChannel", log_channel)
+        except (hikari.NotFoundError, hikari.ForbiddenError):
+            return ResolveResult(ResolveOutcome.CANT_GET_LOG_CHANNEL)
+
+        try:
+            components = await self.as_components(
+                guild_config=self.guild_configuration,
+                locale=self.guild_configuration.primary_language,
+                rest=rest,
+                localisations=localisations,
+                exclude_buttons=True,
+                as_resolved=True,
+            )
+            log_message = await log_channel.send(components=components)
+        except (hikari.NotFoundError, hikari.ForbiddenError):
+            return ResolveResult(ResolveOutcome.CANT_GET_LOG_CHANNEL)
+
+        missing_perms = False
+        try:
+            original_suggestion_message: hikari.Message | None = None
+            if self.channel_id is not None and self.message_id is not None:
+                original_suggestion_message = await rest.fetch_message(
+                    self.channel_id,
+                    self.message_id,
+                )
+        except (hikari.NotFoundError, hikari.ForbiddenError):
+            # The original was deleted, which is fine: we've made the log anyway.
+            pass
+        else:
+            try:
+                if original_suggestion_message is not None:
+                    await original_suggestion_message.delete()
+            except hikari.ForbiddenError:
+                missing_perms = True
+
+        self.channel_id = log_message.channel_id
+        self.message_id = log_message.id
+        await self.guild_configuration.queue_sticky_button_edit(log_message.channel_id)
+        # Only where the message now is: Discord may have taken a while, and a full save
+        # would undo anything changed meanwhile (a note added from the bot, say).
+        await self.save([Suggestions.channel_id, Suggestions.message_id])
+        await self.notify_users_of_resolution()
+        return ResolveResult(
+            ResolveOutcome.MOVED_TO_LOG, missing_suggestion_channel_perms=missing_perms
+        )
+
+    async def set_moderator_note(
+        self,
+        *,
+        note: str | None,
+        moderator_id: int,
+        moderator_display_name: str | None,
+        anonymously: bool = False,
+    ) -> None:
+        """Add, replace or (with ``note=None``) remove the moderator note.
+
+        Saves and queues the Discord message edit. Call
+        ``bot.extensions.notes.notify_user_of_change`` afterwards to DM the author.
+        """
+        if note is None:
+            self.moderator_note = None
+            self.moderator_note_added_by = None
+            self.moderator_note_added_by_display_text = None
+
+        else:
+            self.moderator_note = note
+            self.moderator_note_added_by = moderator_id
+            self.moderator_note_added_by_display_text = utils.generate_author_text(
+                moderator_display_name, moderator_id, is_anonymous=anonymously
+            )
+
+        await self.save()
+        # A resolved suggestion's message stays resolved: no vote buttons coming back.
+        resolved = self.state in SuggestionStateEnum.get_resolved_states()
+        await self.queue_message_edit(exclude_buttons=resolved, as_resolved=resolved)
 
     async def as_components(
         self,
@@ -578,6 +807,6 @@ class Suggestions(Table, AuditMixin):
                     custom_id=f"v4_suggestions_down_vote:{self.sID}",
                 )
             )
-            result.append(hikari.impl.MessageActionRowBuilder(components=vote_components))  # ty: ignore[invalid-argument-type]
+            result.append(hikari.impl.MessageActionRowBuilder(components=vote_components))
 
         return result

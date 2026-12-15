@@ -5,7 +5,7 @@ import pytest
 from litestar.connection import ASGIConnection
 from litestar.exceptions import NotFoundException
 
-from web.guards import ensure_guild_id_is_digits, path_checks
+from web.guards import ensure_guild_id_is_digits, ensure_sid_has_no_nul, path_checks
 
 if TYPE_CHECKING:
     from litestar.handlers import BaseRouteHandler
@@ -78,3 +78,23 @@ async def test_only_the_guild_id_segment_is_checked() -> None:
 
 async def test_routes_without_a_guild_id_pass() -> None:
     await ensure_guild_id_is_digits(connection("/guilds", "/guilds"), HANDLER)
+
+
+def with_params(**path_params: str) -> ASGIConnection:
+    """A connection holding only the path params the sid guard reads."""
+    return cast("ASGIConnection", SimpleNamespace(path_params=path_params))
+
+
+@pytest.mark.parametrize("sid", ["\x00", "ab\x00cd", "abcd1234\x00"])
+async def test_a_sid_with_nul_is_not_found(sid: str) -> None:
+    """Postgres would refuse the lookup, so it's a 404 before any query."""
+    with pytest.raises(NotFoundException):
+        await ensure_sid_has_no_nul(with_params(guild_id="1", sid=sid), HANDLER)
+
+
+async def test_a_plain_sid_passes() -> None:
+    await ensure_sid_has_no_nul(with_params(guild_id="1", sid="abcd1234"), HANDLER)
+
+
+async def test_routes_without_a_sid_pass() -> None:
+    await ensure_sid_has_no_nul(with_params(guild_id="1"), HANDLER)

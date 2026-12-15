@@ -83,10 +83,10 @@ async def sticky_button_edit(  # noqa: C901
         span.set_attribute("interaction.guild.id", guild_id)
 
     guild_config = await configs.ensure_guild_config(guild_id)
-    suggestion_buttons: list[
-        SuggestionButtons
-    ] = await SuggestionButtons.fetch_sticky_buttons_for_channel(
-        channel_id=channel_id, guild_configuration=guild_config
+    suggestion_buttons: list[SuggestionButtons] = (
+        await SuggestionButtons.fetch_sticky_buttons_for_channel(
+            channel_id=channel_id, guild_configuration=guild_config
+        )
     )
     if not suggestion_buttons:
         log.debug("No buttons to update")
@@ -172,6 +172,13 @@ async def edit_suggestion_message(
             },
         )
         return
+
+    # queue_suggestion_edit() drops an edit while one is queued, so this job may
+    # carry the flags of an edit queued before the suggestion was resolved (a
+    # vote, or a note, just before it). Render it as it is now: once resolved, it
+    # never gets its vote buttons back.
+    if suggestion.state in SuggestionStateEnum.get_resolved_states():
+        exclude_buttons = as_resolved = True
 
     async with constants.DISCORD_REST_CLIENT.acquire(
         constants.BOT_TOKEN, hikari.TokenType.BOT

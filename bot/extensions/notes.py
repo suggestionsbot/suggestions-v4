@@ -7,15 +7,15 @@ import lightbulb
 
 import shared.utils
 from bot import utils
-from bot.constants import NOTES_GROUP, EMBED_COLOR, MAX_CONTENT_LENGTH
+from bot.constants import EMBED_COLOR, MAX_CONTENT_LENGTH, NOTES_GROUP
 from bot.hooks import early_ephemeral_defer
 from bot.localisation import Localisation
-from bot.tables import CommandTypes, CommandInvokes
+from bot.tables import CommandInvokes, CommandTypes
 from bot.utils.users import fetch_user_dm_channel_id
 from shared.tables import (
     GuildConfigs,
-    UserConfigs,
     Suggestions,
+    UserConfigs,
 )
 from shared.utils import configs
 
@@ -24,14 +24,18 @@ logger = logging.getLogger(__name__)
 
 async def notify_user_of_change(
     *,
-    ctx: lightbulb.Context,
+    rest: hikari.api.RESTClient,
     guild_config: GuildConfigs,
     suggestion: Suggestions,
     localisations: Localisation,
+    locale: hikari.Locale | str = hikari.Locale.EN_GB,
 ) -> None:
-    user_config = await configs.ensure_user_config(
-        suggestion.author_id, locale=ctx.interaction.locale
-    )
+    """DM the suggestion's author that its moderator note changed.
+
+    Takes the REST client rather than a command context, so the dashboard can call
+    it too. ``locale`` is only used if the author has no user config yet.
+    """
+    user_config = await configs.ensure_user_config(suggestion.author_id, locale=locale)
 
     if user_config.generic_dm_messages_disabled:
         logger.debug(
@@ -40,7 +44,7 @@ async def notify_user_of_change(
             suggestion.author_id,
             suggestion.sID,
             extra={
-                "interaction.guild.id": ctx.guild_id,
+                "interaction.guild.id": guild_config.guild_id,
                 "suggestion.id": suggestion.sID,
                 "interaction.user.id": suggestion.author_id,
             },
@@ -54,7 +58,7 @@ async def notify_user_of_change(
             suggestion.author_id,
             suggestion.sID,
             extra={
-                "interaction.guild.id": ctx.guild_id,
+                "interaction.guild.id": guild_config.guild_id,
                 "suggestion.id": suggestion.sID,
             },
         )
@@ -89,8 +93,8 @@ async def notify_user_of_change(
         ),
     ]
     try:
-        dm_channel = await fetch_user_dm_channel_id(user_config, rest=ctx.client.rest)
-        await ctx.client.rest.create_message(dm_channel, components=result)
+        dm_channel = await fetch_user_dm_channel_id(user_config, rest=rest)
+        await rest.create_message(dm_channel, components=result)
     except hikari.ForbiddenError:
         # I'd consider it 'fine' if the bot can't send this message
         logger.debug(
@@ -200,14 +204,12 @@ class NotesAddCmd(
             )
             return
 
-        suggestion.moderator_note = note
-        suggestion.moderator_note_added_by = user_config.user_id
-        # All moderator note authors are public
-        suggestion.moderator_note_added_by_display_text = utils.generate_author_text(
-            ctx.user.display_name, ctx.user.id, is_anonymous=self.anonymously
+        await suggestion.set_moderator_note(
+            note=note,
+            moderator_id=user_config.user_id,
+            moderator_display_name=ctx.user.display_name,
+            anonymously=self.anonymously,
         )
-        await suggestion.save()
-        await suggestion.queue_message_edit()
         response.write("\n\n")
         response.write(
             localisations.get_localized_string(
@@ -218,10 +220,11 @@ class NotesAddCmd(
         )
         await ctx.respond(response.getvalue(), ephemeral=True)
         await notify_user_of_change(
-            ctx=ctx,
+            rest=ctx.client.rest,
             suggestion=suggestion,
             guild_config=guild_config,
             localisations=localisations,
+            locale=ctx.interaction.locale,
         )
 
         return
@@ -285,11 +288,11 @@ class NotesRemoveCmd(
             )
             return
 
-        suggestion.moderator_note = None
-        suggestion.moderator_note_added_by = None
-        suggestion.moderator_note_added_by_display_text = None
-        await suggestion.save()
-        await suggestion.queue_message_edit()
+        await suggestion.set_moderator_note(
+            note=None,
+            moderator_id=user_config.user_id,
+            moderator_display_name=ctx.user.display_name,
+        )
         await ctx.respond(
             localisations.get_localized_string(
                 "commands.note.add.responses.change",
@@ -299,10 +302,11 @@ class NotesRemoveCmd(
             ephemeral=True,
         )
         await notify_user_of_change(
-            ctx=ctx,
+            rest=ctx.client.rest,
             suggestion=suggestion,
             guild_config=guild_config,
             localisations=localisations,
+            locale=ctx.interaction.locale,
         )
 
         return

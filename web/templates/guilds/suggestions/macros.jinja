@@ -1,0 +1,118 @@
+{#- Suggestion rows shared by the suggestions list and the guild home card.
+    Import "with context": rows use the page's up_vote_emoji, down_vote_emoji,
+    neutral_vote_emoji and show_neutral_vote (web/util/suggestion_list.py
+    voting_display). Tabler components and classes only. -#}
+{% import "discord/components.jinja" as dc with context %}
+
+{#- A person from person() as plain text: their name, else the mention, as the
+    suggestion page's embed falls back (discord/suggestion_embed.jinja who()). -#}
+{% macro name(p) -%}
+    {{ p.name or p.mention or "Unknown" }}
+{%- endmacro %}
+
+{#- A state as a Tabler badge, in the light shade of the colour closest to the
+    bot's own for that state. -#}
+{% macro state_badge(state, class="") -%}
+    {%- set colour = {"Pending": "yellow", "Approved": "green", "Rejected": "red",
+                      "Implemented": "cyan", "Duplicate": "purple"}.get(state.value, "secondary") -%}
+    <span class="badge bg-{{ colour }}-lt{% if class %} {{ class }}{% endif %}">{{ state.value }}</span>
+{%- endmacro %}
+
+{#- Has image first, then the notes. -#}
+{% macro markers(row) -%}
+    {% if row.has_image %}
+        <span title="Has image"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="16" height="16"
+                                     viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+                stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M15 8h.01"></path><path
+                d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"></path><path
+                d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"></path><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"></path></svg><span class="visually-hidden">Has image</span></span>
+    {% endif %}
+    {% if row.has_moderator_note %}
+        <span title="Has moderator note"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="16" height="16"
+                                     viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+                stroke="none" d="M0 0h24v24H0z" fill="none"></path><path
+                d="M8 9h8"></path><path d="M8 13h6"></path><path
+                d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z"></path></svg><span class="visually-hidden">Has moderator note</span></span>
+    {% endif %}
+    {% if row.has_resolution_note %}
+        <span title="Has resolution note"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="16" height="16"
+                                     viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+                stroke="none" d="M0 0h24v24H0z" fill="none"></path><path
+                d="M8 9h8"></path><path
+                d="M10.99 19.206l-2.99 1.794v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v6"></path><path
+                d="M15 19l2 2l4 -4"></path></svg><span class="visually-hidden">Has resolution note</span></span>
+    {% endif %}
+{%- endmacro %}
+
+{#- A vote emoji and its count, titled so hovering either says which votes these are. -#}
+{% macro vote_count(emoji, label, count) -%}
+    <span class="position-relative z-2{% if not count %} text-secondary opacity-50{% endif %}" title="{{ label }}">
+        {{- dc.any_emoji(emoji, label) }} {{ count -}}
+    </span>
+{%- endmacro %}
+
+{#- The suggestions table: a header row, then striped rows from caller().
+    Columns drop away on narrow screens; the state then shows under the text. -#}
+{#- date_column: "created", or "changed" when sorted by Recently changed. -#}
+{% macro table(caption, date_column="created") -%}
+    <div class="table-responsive">
+        <table class="table table-vcenter table-striped table-hover card-table">
+            <caption class="visually-hidden">{{ caption }}</caption>
+            <thead>
+            <tr>
+                <th scope="col">Suggestion</th>
+                <th scope="col" class="d-none d-md-table-cell">State</th>
+                <th scope="col" class="d-none d-lg-table-cell">Submitted by</th>
+                <th scope="col" class="d-none d-sm-table-cell">{{ "Changed" if date_column == "changed" else "Created" }}</th>
+                <th scope="col" class="text-end">Votes</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{ caller() }}
+            </tbody>
+        </table>
+    </div>
+{%- endmacro %}
+
+{#- One row. The ID link is stretched over the whole row (the row is
+    position-relative), so a click anywhere opens it. The icons sit above that
+    link (position-relative z-2), so hovering one shows its title as a tooltip.
+    Bootstrap's own tooltips can't run here: their template is set with
+    innerHTML, which the site's Trusted Types policy blocks.
+    select: an admin row on the list page, which opens the actions panel. -#}
+{% macro row(row, href, select=false, is_selected=false, date_column="created") -%}
+    <tr class="position-relative"{% if is_selected %} aria-current="true"{% endif %}>
+        <td>
+            {#- Cut short on the server (row.summary): no CSS line clamp needed. -#}
+            <div class="fw-medium text-break">{{ row.summary }}</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 small text-secondary">
+                {{ state_badge(row.state, "d-md-none") }}
+                <a class="stretched-link link-secondary font-monospace" id="row-{{ row.sid }}" href="{{ href }}">
+                    {{- row.sid -}}<span class="visually-hidden">: {{ row.excerpt }}{% if select %}. Select for actions{% endif %}</span></a>
+                {% if row.has_image or row.has_moderator_note or row.has_resolution_note %}
+                    <span class="d-inline-flex gap-2 position-relative z-2">{{ markers(row) }}</span>
+                {% endif %}
+            </div>
+        </td>
+        <td class="d-none d-md-table-cell text-nowrap">
+            {{ state_badge(row.state) }}
+        </td>
+        <td class="d-none d-lg-table-cell text-break">{{ name(row.submitter) }}</td>
+        <td class="d-none d-sm-table-cell text-nowrap text-secondary">
+            {%- set when = row[date_column] or row.created -%}
+            {{- dc.time(when.unix, "R", when.text, when.iso) -}}
+        </td>
+        <td class="text-end text-nowrap small">
+            <span class="d-inline-flex flex-column flex-sm-row align-items-end gap-1 gap-sm-3">
+                {{ vote_count(up_vote_emoji, "Up votes", row.up) }}
+                {% if show_neutral_vote %}
+                    {{ vote_count(neutral_vote_emoji, "Neutral votes", row.neutral) }}
+                {% endif %}
+                {{ vote_count(down_vote_emoji, "Down votes", row.down) }}
+            </span>
+        </td>
+    </tr>
+{%- endmacro %}

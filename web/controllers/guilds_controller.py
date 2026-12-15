@@ -1,10 +1,11 @@
 import datetime
 import logging
 from collections.abc import Set as AbstractSet
-from typing import Literal, cast
+from typing import Literal, cast, Annotated
 
 import hikari
 from litestar import Controller, get, post, Request
+from litestar.params import QueryParameter
 from multidict import MultiMapping
 from litestar.exceptions import NotFoundException
 from litestar.response import Template, Redirect
@@ -40,6 +41,7 @@ from web.guild_settings import (
 from web.middleware import EnsureAuth
 from web.tables import OAuthEntry  # noqa: TC001
 from web.util import html_template, alert
+from web.util.suggestion_list import guild_home_suggestions
 
 logger = logging.getLogger(__name__)
 
@@ -467,7 +469,14 @@ class GuildController(Controller):
         guards=[ensure_user_is_in_guild],
     )
     async def view_guild(
-        self, request: Request, guild_id: int, refresh: bool = False
+        self,
+        request: Request,
+        guild_id: int,
+        refresh: bool = False,
+        suggestions_to_filter: Annotated[
+            Literal["recent", "pending", "mine"] | None,
+            QueryParameter(name="suggestions"),
+        ] = None,
     ) -> Template:
         oauth_entry: OAuthEntry = await request.user.get_oauth_entry()
         guild_data = await DISCORD_OAUTH.get_user_data_in_guild(
@@ -489,9 +498,16 @@ class GuildController(Controller):
             "docs_url": guild_home.DOCS_URL,
             "support_url": guild_home.SUPPORT_URL,
             "discord_url": f"https://discord.com/channels/{guild_id}",
+            # The newest suggestions, for members and managers alike: the same
+            # ones the suggestion list shows them.
+            **await guild_home_suggestions(
+                guild_id, suggestions_to_filter, user_id=oauth_entry.oauth_id
+            ),
         }
 
         if refresh:
+            # Totally based, doesn't actually check anything on its own
+            # but gives the user a sense of 'ah it's fine it rechecked'
             logger.debug(
                 "Dashboard user %s re-checked guild %s setup",
                 request.user.id,
@@ -531,4 +547,8 @@ class GuildController(Controller):
                 split_prefix=split_prefix,
             )
 
-        return html_template("guilds/view_guild.jinja", context=context)
+        return html_template(
+            "guilds/view_guild.jinja",
+            context=context,
+            csp_allow_discord_cdn_in_images=True,  # custom vote emojis
+        )

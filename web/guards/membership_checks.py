@@ -29,6 +29,33 @@ def can_manage_guild(guild_data: dict | None) -> bool:
     )
 
 
+async def user_can_manage_guild(connection: ASGIConnection, guild_id: int) -> bool:
+    """Whether :func:`ensure_user_has_manage_permissions` would let this user in.
+
+    For pages that only change what they show, such as the suggestion list's
+    admin view. Uses the cached OAuth guild list, and has no side effects.
+    """
+    user = cast("Users | None", connection.scope.get("user"))  # noqa
+    if user is None:
+        return False
+
+    if user.admin:
+        return True
+
+    from web.controllers.oauth_controller import DISCORD_OAUTH
+
+    oauth_entry = await user.get_oauth_entry()
+    if oauth_entry is None:  # no Discord login, so no Discord permissions
+        return False
+
+    guild_data = await DISCORD_OAUTH.get_user_data_in_guild(
+        oauth_entry.access_token,
+        user_id=oauth_entry.oauth_id,
+        guild_id=guild_id,
+    )
+    return can_manage_guild(guild_data)
+
+
 async def ensure_user_is_in_guild(
     request: ASGIConnection, route_handler: BaseRouteHandler
 ) -> None:

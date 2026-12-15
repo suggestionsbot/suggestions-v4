@@ -1,6 +1,8 @@
 {% extends "base.jinja" %}
 
 {% block title %}{{ guild_name }} · {{ site_name }}{% endblock %}
+{#- The suggestions card's vote emojis and local times, as on the suggestion page. -#}
+{% block head %}{% include "discord/include_assets.jinja" %}{% endblock %}
 
 {% block content %}
     <div class="page">
@@ -16,6 +18,7 @@
                         {% else %}
                             <div class="col-12">{% include 'guilds/view_guild/member_card.jinja' %}</div>
                         {% endif %}
+                        <div class="col-12">{% include 'guilds/view_guild/suggestions_card.jinja' %}</div>
                     </div>
                 </div>
                 <div class="col-lg-4">
