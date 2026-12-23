@@ -87,11 +87,13 @@ async def main():
             "bot.extensions.suggest",
             "bot.extensions.generic",
             "bot.extensions.resolve",
-            "bot.extensions.support_guild",
             "bot.extensions.clear",
             "bot.extensions.setup",
             "bot.tasks.store_guilds_in_redis",
         )
+        if not IS_CUSTOM_BOT:
+            # Custom bots aren't in support guild
+            await client.load_extensions("bot.extensions.support_guild")
 
         if IS_PRODUCTION:
             await notify_ethan_of_something(
