@@ -19,6 +19,8 @@ async def notify_ethan_of_something(
 ) -> None:
     """Send notifications to Ethan for review.
 
+    Never raises if ntfy is unreachable, so callers can't be broken by it.
+
     Parameters
     ----------
     title: str
@@ -55,17 +57,22 @@ async def notify_ethan_of_something(
     if tags is not None:
         headers["Tags"] = tags
 
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(
-            NTFY_URL,
-            headers=headers,
-            json={
-                "topic": NTFY_TOPIC,
-                "Title": title,
-                "message": message,
-                "actions": actions,
-            },
-        )
-        # If this hasnt worked, dont error
-        if resp.status_code != 200:  # noqa: PLR2004
-            log.error("Cannot reach ntfy, received code %s", resp.status_code)
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(
+                NTFY_URL,
+                headers=headers,
+                json={
+                    "topic": NTFY_TOPIC,
+                    "Title": title,
+                    "message": message,
+                    "actions": actions,
+                },
+            )
+    except httpx.HTTPError:
+        log.exception("Cannot reach ntfy")
+        return
+
+    # If this hasnt worked, dont error
+    if resp.status_code != 200:  # noqa: PLR2004
+        log.error("Cannot reach ntfy, received code %s", resp.status_code)
