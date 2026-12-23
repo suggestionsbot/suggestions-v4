@@ -52,7 +52,6 @@ async def provision_new_guild_subscription(
             subscription_id,
             extra={
                 "user.id": user.id,
-                "user.email": user.email,
                 "stripe.subscription.id": subscription_id,
                 "stripe.subscription.item.id": subscription_item_id,
             },
@@ -72,15 +71,13 @@ async def provision_new_guild_subscription(
         await guild_token.save()
 
     logger.debug(
-        "Created %s GuildTokens for subscription '%s' and data '%s' for user '%s (%s)'",
+        "Created %s GuildTokens for subscription '%s' and data '%s' for user '%s'",
         item["quantity"],
         subscription_id,
         item["id"],
         user.id,
-        user.email,
         extra={
             "user.id": user.id,
-            "user.email": user.email,
             "stripe.subscription.id": subscription_id,
         },
     )
@@ -102,7 +99,6 @@ async def provision_new_user_subscription(
             subscription_id,
             extra={
                 "user.id": user.id,
-                "user.email": user.email,
                 "stripe.subscription.id": subscription_id,
                 "stripe.subscription.item.id": subscription_item_id,
             },
@@ -126,7 +122,7 @@ async def provision_new_user_subscription(
     if item["quantity"] != 1:
         message = (
             f"Created more then one UserToken for subscription"
-            f" {subscription_id} for user {user.id} ({user.email})"
+            f" {subscription_id} for user {user.id}"
         )
         logger.warning(message)
         await ntfy.notify_ethan_of_something(
@@ -135,15 +131,13 @@ async def provision_new_user_subscription(
         )
 
     logger.debug(
-        "Created %s UserTokens for subscription '%s' and data '%s' for user '%s (%s)'",
+        "Created %s UserTokens for subscription '%s' and data '%s' for user '%s'",
         item["quantity"],
         subscription_id,
         item["id"],
         user.id,
-        user.email,
         extra={
             "user.id": user.id,
-            "user.email": user.email,
             "stripe.subscription.id": subscription_id,
         },
     )
@@ -214,7 +208,6 @@ async def handle_customer_subscription_created(
                     item["price"]["id"],
                     extra={
                         "user.id": user.id,
-                        "user.email": user.email,
                         "stripe.subscription.id": subscription_id,
                     },
                 )

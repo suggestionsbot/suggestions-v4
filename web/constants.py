@@ -25,6 +25,7 @@ from opentelemetry.sdk.resources import (
     Resource,
     DEPLOYMENT_ENVIRONMENT,
     HOST_NAME,
+    SERVICE_INSTANCE_ID,
 )
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -53,18 +54,15 @@ def configure_otel(service_name: str) -> None:
         "Literal['Production', 'Development', 'Staging']",
         get_secret("OTEL_DEPLOYMENT_ENVIRONMENT", infisical_client),
     )
-    headers = {"Authorization": f"Bearer {bearer_token}"}
+    headers = {"Authorization": f"Basic {bearer_token}"}
 
-    CLUSTER_NAME = os.environ.get("CLUSTER_NAME", None)  # noqa: N806
-    CLUSTER_ID = int(os.environ.get("CLUSTER_ID", "1"))  # noqa: N806
-    if CLUSTER_NAME is None:
-        CLUSTER_NAME = CLUSTER_ID  # noqa: N806
+    from bot import constants
 
     attributes = {
         SERVICE_NAME: service_name,
+        SERVICE_INSTANCE_ID: constants.CLUSTER_NAME,
         DEPLOYMENT_ENVIRONMENT: deployment_environment,
         HOST_NAME: host,
-        "cluster.name": CLUSTER_NAME,
     }
     resource = Resource.create(attributes=attributes)
 
@@ -117,13 +115,16 @@ def get_secret(
     ).secretValue
 
 
-BOT_SERVICE_NAME = get_secret("OTEL_BOT_SERVICE_NAME", infisical_client)
-DASHBOARD_SERVICE_NAME = get_secret("OTEL_DASHBOARD_SERVICE_NAME", infisical_client)
 CUSTOMS_SECRET_PATH = (
     f"/customs-{os.environ.get('CLUSTER_NAME')}"
     if commons.value_to_bool(os.environ.get("IS_CUSTOM_BOT", "0"))
     else "/"
 )
+OTEL_CLUSTER_ID = get_secret("OTEL_SERVICE_NAME", infisical_client)
+BOT_SERVICE_NAME = f"{OTEL_CLUSTER_ID}-bot"
+# SAQ also loads the same as the dashboard here so need to differentiate
+SERVICE_ROLE = os.environ.get("SERVICE_ROLE", "dashboard")
+DASHBOARD_SERVICE_NAME = f"{OTEL_CLUSTER_ID}-{SERVICE_ROLE}"
 
 SITE_NAME: str = os.environ.get("SITE_NAME", "Template Website")
 """The site name for usage in templates etc"""

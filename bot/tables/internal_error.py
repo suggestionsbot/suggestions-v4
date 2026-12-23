@@ -103,5 +103,9 @@ class InternalErrors(AuditMixin, Table):
 
     @property
     def otel_url(self) -> str:
-        """Return a URL to view this trace in the signoz dashboard."""
-        return f"https://signals.oof.nz/trace/{self.trace_id}"
+        """Return a URL to view this trace in Grafana."""
+        return (
+            "https://oof.grafana.net/a/grafana-exploretraces-app/explore"
+            f"?traceId={self.trace_id}"
+            "&var-ds=grafanacloud-traces&from=now-14d&to=now"
+        )

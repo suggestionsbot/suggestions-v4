@@ -138,7 +138,6 @@ async def inject_user_into_trace(
         return None
 
     current_span.set_attribute("user.id", request.user.id)
-    current_span.set_attribute("user.email", request.user.email)
 
     if "auth" in request.scope and isinstance(request.scope["auth"], APIToken):
         current_span.set_attribute("user.api_token.id", request.auth.id)  # type: ignore

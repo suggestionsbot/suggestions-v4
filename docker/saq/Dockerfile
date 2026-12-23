@@ -14,4 +14,5 @@ RUN uv sync --no-default-groups --no-dev --compile-bytecode
 COPY . /code
 
 RUN chmod +x /code/docker/saq/entrypoint.sh
+ENV SERVICE_ROLE=saq
 ENTRYPOINT ["/code/docker/saq/entrypoint.sh"]
