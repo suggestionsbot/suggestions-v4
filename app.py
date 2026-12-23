@@ -121,6 +121,10 @@ async def close_database_connection_pool():
 
 
 async def before_request(request: Request) -> dict[str, str] | None:
+    # Name the span after the route, not the URL, so IDs don't each get their own name in otel
+    if path := request.scope.get("path_template"):
+        trace.get_current_span().update_name(f"{request.method} {path}")
+
     await inject_alerts_on_ui_view(request)
     await inject_user_into_trace(request)
     return None

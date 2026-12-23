@@ -47,6 +47,10 @@ OTEL_PROPAGATOR = TraceContextTextMapPropagator()
 
 
 def configure_otel(service_name: str) -> None:
+    # Don't duplicate setups if called multiple times
+    if any(isinstance(h, LoggingHandler) for h in logging.getLogger().handlers):
+        return
+
     host = get_secret("OTEL_HOST", infisical_client)
     endpoint = get_secret("OTEL_ENDPOINT", infisical_client)
     bearer_token = get_secret("OTEL_BEARER", infisical_client)
@@ -203,8 +207,6 @@ MFA_TOTP_PROVIDER = AuthenticatorProvider(
 )
 MAILGUN_API_KEY = get_secret("MAILGUN_API_KEY", infisical_client)
 REDIS_CLIENT = aioredis.from_url(os.environ["REDIS_URL"])
-SIGNOZ_API_KEY = get_secret("SIGNOZ_API_KEY", infisical_client)
-SIGNOZ_API_URL = get_secret("SIGNOZ_API_URL", infisical_client)
 
 # Stripe things
 STRIPE_API_KEY = get_secret("STRIPE_API_KEY", infisical_client)
