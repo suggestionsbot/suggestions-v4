@@ -147,7 +147,12 @@ class DiscordOAuth(DiscordOAuth2):
             if data:
                 return data
 
-        result = await super().get_profile(token)
+        try:
+            result = await super().get_profile(token)
+        except httpx.TransportError as e:
+            # No answer at all: a timeout or dropped connection
+            raise GetProfileError(response=None) from e
+
         if user_id is not None:
             await self.cache_set(cache_key, result)
         return result
@@ -162,10 +167,20 @@ class DiscordOAuth(DiscordOAuth2):
 
         async with self.get_httpx_client() as client:
             for attempt in range(2):
-                response = await client.get(
-                    "https://discord.com/api/v10/users/@me/guilds",
-                    headers={**self.request_headers, "Authorization": f"Bearer {token}"},
-                )
+                try:
+                    response = await client.get(
+                        "https://discord.com/api/v10/users/@me/guilds",
+                        headers={
+                            **self.request_headers,
+                            "Authorization": f"Bearer {token}",
+                        },
+                    )
+                except httpx.TransportError as e:
+                    # No answer at all: a timeout or dropped connection. Try once more
+                    if attempt:
+                        raise GetProfileError(response=None) from e
+                    continue
+
                 # This route allows about one request a second per user, so pages
                 # loaded together can be told to wait: do, once, if it's brief.
                 wait = calculate_retry_after(response)
