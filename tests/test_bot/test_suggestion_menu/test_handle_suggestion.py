@@ -169,6 +169,14 @@ def patch_autocomplete(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     return cache_sid
 
 
+@pytest.fixture(autouse=True)
+def patch_autocomplete_removal(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Removing cached sIDs needs a redis with search, which the fake doesn't have."""
+    remove_sid = AsyncMock()
+    monkeypatch.setattr(autocomplete, "delete_autocomplete_cache_sid", remove_sid)
+    return remove_sid
+
+
 async def test_creates_a_suggestion(
     localisation: Localisation,
     patch_saq: AsyncMock,  # noqa: ARG001
@@ -389,6 +397,7 @@ async def test_thread_name_too_long(
 async def test_cannot_create_thread(
     localisation: Localisation,
     patch_saq: AsyncMock,  # noqa: ARG001
+    patch_autocomplete_removal: AsyncMock,
     error: hikari.HikariError,
 ) -> None:
     """Asserts a thread the bot cannot create is reported to the user."""
@@ -403,6 +412,8 @@ async def test_cannot_create_thread(
     )
     assert result is None
     assert await Suggestions.count() == 0
+    # The suggestion is gone, so autocomplete shouldn't offer it
+    patch_autocomplete_removal.assert_awaited_once()
 
 
 async def test_pings_the_author_in_the_thread(

@@ -669,6 +669,10 @@ class SuggestionMenu:
                 )
                 await message.delete()
                 await s.delete().where(Suggestions.id == s.id)
+                # It was cached above, so don't keep suggesting it
+                await autocomplete.delete_autocomplete_cache_sid(
+                    s.sID, cast("int", ctx.guild_id)
+                )
                 return None
 
             if (

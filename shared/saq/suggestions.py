@@ -5,25 +5,33 @@ from shared.saq.worker import SAQ_QUEUE, traced_task, enqueue_traced
 import logging
 import time
 from datetime import timedelta
+from itertools import batched
 
 import commons
 import hikari
 from saq.types import Context
 
 from bot import constants as b_constants
-from shared import utils
 from shared.utils import query_helpers, configs
 from shared.tables import (
+    GuildConfigs,
     Suggestions,
     QueuedSuggestions,
     SuggestionStateEnum,
     QueuedSuggestionStateEnum,
     SuggestionButtons,
 )
+from shared.utils.autocomplete import (
+    get_guild_ids_with_autocomplete,
+    replace_autocomplete_for_guilds,
+)
 from shared.utils.configs import ensure_guild_config
 from web import constants
 
 log = logging.getLogger(__name__)
+
+# Each batch is held in memory, and Redis waits while it applies one
+AUTOCOMPLETE_GUILDS_PER_BATCH = 50
 
 
 async def queue_suggestion_edit(
@@ -233,50 +241,61 @@ async def edit_suggestion_message(
             )
 
 
+async def rebuild_current_autocomplete_state(guild_configs: list[GuildConfigs]) -> None:
+    """Makes autocomplete match the database for these guilds."""
+    sids: dict[int, tuple[list[str], list[str]]] = {
+        guild_config.id: ([], []) for guild_config in guild_configs
+    }
+    sources = (
+        (Suggestions, SuggestionStateEnum.CLEARED),
+        (QueuedSuggestions, QueuedSuggestionStateEnum.CLEARED),
+    )
+    for position, (table, cleared_state) in enumerate(sources):
+        # Dont add cleared suggestions to autocomplete
+        rows = (
+            await table.select(table.sID, table.guild_configuration)
+            .where(table.guild_configuration.is_in(list(sids)))
+            .where(table.state_raw != cleared_state.value)
+        )
+        for row in rows:
+            sids[row["guild_configuration"]][position].append(row["sID"])
+
+    await replace_autocomplete_for_guilds(
+        {guild_config.guild_id: sids[guild_config.id] for guild_config in guild_configs}
+    )
+
+
 @traced_task
-async def populate_sid_autocomplete(ctx: Context) -> None:
-    """Populates autocomplete of all queued and regular suggestion sids when called.
+async def populate_sid_autocomplete(_: Context) -> None:
+    """Makes autocomplete match the database for every guild.
 
-    We shouldn't need to do this often given they add themselves but it
-    will help ensure the consistency of data if I miss something
+    The bot adds sids on creation and removes them on clear. This is the
+    catch all for anything that misses: stale sids go, missing ones are added.
+
+    Swaps guilds in batches so autocomplete keeps working while this runs.
     """
-    await utils.delete_autocomplete_cache(ctx["job"])
-    for table in [Suggestions, QueuedSuggestions]:
-        async for row in query_helpers.iterate_over_table(
-            table,
-            [table.guild_configuration],
-        ):
-            # Won't duplicate entries if already present :)
-            if isinstance(row, Suggestions):
-                if row.state == SuggestionStateEnum.CLEARED:
-                    # Dont add cleared suggestions to autocomplete
-                    continue
+    # Must be read before the guilds, otherwise a guild that joins while this
+    # runs looks like a leftover and loses its autocomplete
+    leftover_guild_ids = await get_guild_ids_with_autocomplete()
 
-                await utils.cache_sid_in_autocomplete(
-                    guild_id=row.guild_configuration.guild_id,
-                    suggestion_id=row.sID,
-                    index="suggestion_sid_autocomplete_index",
-                )
-                await utils.cache_sid_in_autocomplete(
-                    guild_id=row.guild_configuration.guild_id,
-                    suggestion_id=row.sID,
-                    index="shared_sid_autocomplete_index",
-                )
-            else:
-                if row.state == QueuedSuggestionStateEnum.CLEARED:
-                    # Dont add cleared suggestions to autocomplete
-                    continue
+    batch: list[GuildConfigs] = []
+    async for guild_config in query_helpers.iterate_over_table(GuildConfigs):
+        leftover_guild_ids.discard(guild_config.guild_id)
+        batch.append(guild_config)
+        if len(batch) >= AUTOCOMPLETE_GUILDS_PER_BATCH:
+            await rebuild_current_autocomplete_state(batch)
+            batch = []
 
-                await utils.cache_sid_in_autocomplete(
-                    guild_id=row.guild_configuration.guild_id,
-                    suggestion_id=row.sID,
-                    index="queue_sid_autocomplete_index",
-                )
-                await utils.cache_sid_in_autocomplete(
-                    guild_id=row.guild_configuration.guild_id,
-                    suggestion_id=row.sID,
-                    index="shared_sid_autocomplete_index",
-                )
+    if batch:
+        await rebuild_current_autocomplete_state(batch)
+
+    # Whatever remains is cached but no longer in the database
+    for guild_ids in batched(
+        leftover_guild_ids, AUTOCOMPLETE_GUILDS_PER_BATCH, strict=False
+    ):
+        await replace_autocomplete_for_guilds(
+            {guild_id: ([], []) for guild_id in guild_ids}
+        )
 
 
 async def test_message_send(_):

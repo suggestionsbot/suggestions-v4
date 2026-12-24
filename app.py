@@ -251,7 +251,7 @@ saq = SAQPlugin(
                     # ),
                     CronJob(
                         suggestions_worker.populate_sid_autocomplete,
-                        cron="0 */2 * * *",  # Every second hour
+                        cron="0 */6 * * *",  # Every six hours
                         timeout=saq_worker.SAQ_TIMEOUT,
                         retries=1,
                     ),
