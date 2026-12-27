@@ -1,3 +1,5 @@
+import html
+
 from bot.constants import ENABLE_FREE_GUILD_PREMIUM, ENABLE_FREE_USER_PREMIUM
 import commons
 import datetime
@@ -44,7 +46,9 @@ class StripeController(Controller):
         )
 
     @post("/webhook", name="stripe_webhook", exclude_from_csrf=True)
-    async def stripe_webhook(self, request: Request[Users, None, State]) -> Response:  # ty:ignore[invalid-type-arguments]
+    async def stripe_webhook(
+        self, request: Request[Users, None, State]
+    ) -> Response:  # ty:ignore[invalid-type-arguments]
         payload = await request.body()
         sig_header = request.headers["stripe-signature"]
         try:
@@ -170,6 +174,7 @@ class StripeController(Controller):
         assert isinstance(redirect_url, str)
         response: Redirect = Redirect(redirect_url, status_code=303)
         if next_route is not None:
+            next_route = html.escape(next_route)
             response.set_cookie(
                 key="next_route",
                 value=next_route,
@@ -383,7 +388,7 @@ class StripeController(Controller):
         if next_route is not None:
             response.set_cookie(
                 key="next_route",
-                value=next_route,
+                value=html.escape(next_route),
                 httponly=True,
                 secure=constants.IS_PRODUCTION,
                 max_age=int(timedelta(minutes=30).total_seconds()),

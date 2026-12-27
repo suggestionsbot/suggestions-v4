@@ -1,3 +1,5 @@
+import html
+
 from web.constants import CUSTOMS_SECRET_PATH
 import asyncio
 import logging
@@ -371,6 +373,7 @@ class OAuthController(Controller):
     async def get_select_provider(
         self, request: Request, next_route: str = "/"
     ) -> Template:
+        next_route = html.escape(next_route)
         return html_template(
             "oauth/select_provider.jinja",
             {
@@ -442,6 +445,7 @@ class OAuthController(Controller):
     async def login_via_provider(
         self, request: Request, next_route: str = "/guilds"
     ) -> Redirect | Template:
+        next_route = html.escape(next_route)
         provider_client = DISCORD_OAUTH
         provider = "discord"
         redirect_uri = request.url_for(

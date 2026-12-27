@@ -1,4 +1,5 @@
 import hmac
+import html
 import logging
 import secrets
 import typing
@@ -131,7 +132,7 @@ class AuthController(Controller):
         if not next_route.startswith("/"):
             next_route = "/"
 
-        return next_route
+        return html.escape(next_route)
 
     @staticmethod
     def _render_template(
@@ -280,7 +281,7 @@ class AuthController(Controller):
             request,
             "auth/select_provider.jinja",
             {
-                "next_route": next_route,
+                "next_route": html.escape(next_route),
                 "has_oauth": constants.HAS_IMPLEMENTED_OAUTH,
                 "has_registration": constants.ALLOW_REGISTRATION,
                 "has_magic_link": constants.HAS_IMPLEMENTED_MAGIC_LINK,
@@ -296,7 +297,7 @@ class AuthController(Controller):
         return self._render_template(
             request,
             "auth/sign_in_email.jinja",
-            {"next_route": next_route},
+            {"next_route": html.escape(next_route)},
         )
 
     @post("/sign_in/magic_link")
@@ -344,7 +345,7 @@ class AuthController(Controller):
             return self._render_template(
                 request,
                 "auth/sign_in_email.jinja",
-                {"next_route": next_route},
+                {"next_route": html.escape(next_route)},
                 status_code=429,
             )
 
@@ -356,7 +357,7 @@ class AuthController(Controller):
         await magic_link.save()
         back_url = (
             request.url_for("sign_in_email_callback")
-            + f"?next_route={next_route}&token={magic_link.token}"
+            + f"?next_route={html.escape(next_route)}&token={magic_link.token}"
         )
         await send_email(
             email,
