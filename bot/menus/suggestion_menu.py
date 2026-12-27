@@ -755,6 +755,10 @@ class SuggestionMenu:
         bot = ctx.client.app
         from shared.tables import QueuedSuggestions
 
+        if await guild_config.run_custom_suggestion_cooldown_check(ctx, user_config):
+            # User is on a premium cooldown
+            return None
+
         qs: QueuedSuggestions = QueuedSuggestions(
             guild_configuration=guild_config,
             user_configuration=user_config,
