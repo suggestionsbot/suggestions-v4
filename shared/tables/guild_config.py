@@ -208,6 +208,10 @@ class GuildConfigs(AuditMixin, Table):
         """Build and return the suggestion button components."""
         message: str | None = self.premium.suggestion_button_message_prefix
         button_message: str | None = self.premium.suggestion_button_message
+        if not await self.premium_is_enabled():
+            # No premium, no customs
+            message = button_message = None
+
         if message is None:
             message: str = LOCALISATIONS.get_localized_string(
                 "menus.guild_configuration.responses.sent_suggestions_button.description",
@@ -290,6 +294,10 @@ class GuildConfigs(AuditMixin, Table):
             True if the user is on cooldown and has been told as such
 
         """
+        if not await self.premium_is_enabled():
+            # No premium, no custom cooldowns
+            return False
+
         assert self.premium is not None
         if self.premium.cooldown_amount is None:
             # No custom cooldown to do

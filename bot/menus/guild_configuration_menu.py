@@ -241,13 +241,26 @@ class GuildConfigurationMenus:
                     ephemeral=True,
                 )
             else:
+                has_premium = await guild_config.premium.is_premium_enabled()
                 await SuggestionButtons.create_new(
                     guild_config=guild_config,
                     channel_id=message.channel_id,
                     message_id=message.id,
-                    message_prefix=guild_config.premium.suggestion_button_message_prefix,
-                    hide_message=guild_config.premium.suggestion_button_hide_message,
-                    button_message=guild_config.premium.suggestion_button_message,
+                    message_prefix=(
+                        guild_config.premium.suggestion_button_message_prefix
+                        if has_premium
+                        else None
+                    ),
+                    hide_message=(
+                        guild_config.premium.suggestion_button_hide_message
+                        if has_premium
+                        else False
+                    ),
+                    button_message=(
+                        guild_config.premium.suggestion_button_message
+                        if has_premium
+                        else None
+                    ),
                     button_is_sticky=guild_config.suggestion_button_sticky_message,
                 )
 
