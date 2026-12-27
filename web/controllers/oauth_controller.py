@@ -483,7 +483,10 @@ class OAuthController(Controller):
         request: Request,
         callback_state: str | None = Parameter(query="state", required=False),
     ) -> Template | Redirect:
-        if request.cookies.get("discord_state") != callback_state:
+        if (
+            callback_state is None
+            or request.cookies.get("discord_state") != callback_state
+        ):
             alert(
                 request,
                 "Something went wrong validating Discord made this request. Try again.",
