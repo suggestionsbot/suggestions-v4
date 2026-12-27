@@ -310,6 +310,13 @@ class AuthController(Controller):
         request: Request,
         next_route: str = "/",
     ) -> Template | Redirect:
+        alert(
+            request,
+            "Sorry, we currently don't allow authing via magic links",
+            level="error",
+        )
+        return Redirect(request.url_for("select_auth_provider"))
+
         body: typing.Any = request.scope.get("form")  # type: ignore
 
         if not body:
