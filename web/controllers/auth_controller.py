@@ -129,7 +129,11 @@ class AuthController(Controller):
     @classmethod
     def validate_next_route(cls, next_route: str) -> str:
         # Basic open redirect checks
-        if not next_route.startswith("/"):
+        if (
+            not next_route.startswith("/")
+            or next_route.startswith("//")
+            or next_route.startswith("/\\")
+        ):
             next_route = "/"
 
         return html.escape(next_route)
