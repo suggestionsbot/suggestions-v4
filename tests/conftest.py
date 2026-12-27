@@ -99,11 +99,13 @@ def discord_rest(monkeypatch) -> AsyncMock:
     async def acquire(*_args: object, **_kwargs: object) -> AsyncIterator[AsyncMock]:
         yield rest
 
-    monkeypatch.setattr(
-        w_constants,
-        "DISCORD_REST_CLIENT",
-        Mock(acquire=acquire, start=AsyncMock(), close=AsyncMock()),
-    )
+    for client in ("DISCORD_REST_CLIENT", "DISCORD_EDIT_REST_CLIENT"):
+        monkeypatch.setattr(
+            w_constants,
+            client,
+            Mock(acquire=acquire, start=AsyncMock(), close=AsyncMock()),
+        )
+
     return rest
 
 

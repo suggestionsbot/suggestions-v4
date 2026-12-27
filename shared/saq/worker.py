@@ -118,6 +118,7 @@ async def startup(_: Context) -> None:
     # Ensure logger is started in SAQ process
     constants.configure_otel(constants.DASHBOARD_SERVICE_NAME)
     await constants.DISCORD_REST_CLIENT.start()
+    await constants.DISCORD_EDIT_REST_CLIENT.start()
     await SAQ_QUEUE.enqueue("log_current_valid_sessions")
     await SAQ_QUEUE.enqueue("log_current_api_tokens")
     await SAQ_QUEUE.enqueue("populate_sid_autocomplete")
@@ -126,6 +127,7 @@ async def startup(_: Context) -> None:
 
 async def shutdown(_: Context) -> None:
     await constants.DISCORD_REST_CLIENT.close()
+    await constants.DISCORD_EDIT_REST_CLIENT.close()
 
 
 SAQ_TIMEOUT = int(datetime.timedelta(hours=1).total_seconds())

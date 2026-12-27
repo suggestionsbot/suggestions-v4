@@ -1,10 +1,12 @@
 """edit_suggestion_message renders the suggestion as it is when the job runs."""
 
 import inspect
+import time
 from unittest.mock import AsyncMock, Mock
 
 import hikari
 import pytest
+from freezegun import freeze_time
 
 from bot.tables import InternalErrors
 from shared.saq import suggestions as suggestions_jobs
@@ -38,7 +40,9 @@ def as_components(monkeypatch) -> AsyncMock:
     return rendered
 
 
-async def run_edit(sid: str, *, exclude_buttons: bool, as_resolved: bool) -> None:
+async def run_edit(
+    sid: str, *, exclude_buttons: bool, as_resolved: bool, attempt: int = 1
+) -> None:
     # The undecorated job: the tracing wrapper needs a real SAQ job.
     await inspect.unwrap(suggestions_jobs.edit_suggestion_message)(
         {"job": Mock(update=AsyncMock())},
@@ -46,6 +50,7 @@ async def run_edit(sid: str, *, exclude_buttons: bool, as_resolved: bool) -> Non
         guild_id=GUILD_ID,
         exclude_buttons=exclude_buttons,
         as_resolved=as_resolved,
+        attempt=attempt,
     )
 
 
@@ -95,3 +100,51 @@ async def test_a_permission_error_is_recorded_for_the_guild(
         "guild_id": GUILD_ID,
         "error_id": errors[0].id,
     }
+
+
+@pytest.mark.parametrize(
+    ("attempt", "retry_after", "delay"),
+    [
+        pytest.param(1, 10.2, 12, id="first retry"),
+        pytest.param(3, 10.2, 30, id="later retries wait longer"),
+        pytest.param(20, 10.2, 60, id="up to a minute"),
+        pytest.param(1, 90.2, 92, id="never sooner than discord asked"),
+        pytest.param(suggestions_jobs.MAX_EDIT_ATTEMPTS, 10.2, None, id="gives up"),
+    ],
+)
+@freeze_time("2025-01-20")
+async def test_a_rate_limited_edit_is_requeued(
+    as_components: AsyncMock,  # noqa: ARG001
+    discord_rest: AsyncMock,
+    patch_saq: AsyncMock,
+    attempt: int,
+    retry_after: float,
+    delay: int | None,
+) -> None:
+    discord_rest.edit_message.side_effect = hikari.RateLimitTooLongError(
+        route=Mock(),
+        is_global=False,
+        retry_after=retry_after,
+        max_retry_after=2,
+        reset_at=0,
+        limit=None,
+        period=None,
+    )
+    await make_suggestion("edit0004", SuggestionStateEnum.PENDING)
+
+    await run_edit("edit0004", exclude_buttons=False, as_resolved=False, attempt=attempt)
+
+    if delay is None:
+        patch_saq.assert_not_awaited()
+        return
+
+    patch_saq.assert_awaited_once_with(
+        "edit_suggestion_message",
+        suggestion_id="edit0004",
+        guild_id=GUILD_ID,
+        exclude_buttons=False,
+        as_resolved=False,
+        attempt=attempt + 1,
+        scheduled=time.time() + delay,
+        meta={"otel": {}},
+    )
