@@ -69,6 +69,22 @@ class SuggestionMenu:
             action="Create Suggestion",
             command_type=CommandTypes.BUTTON,
         )
+        if ctx.user.id in guild_config.blocked_users:
+            await ctx.respond(
+                embed=utils.error_embed(
+                    localisations.get_localized_string(
+                        "commands.suggest.responses.blocked.title",
+                        user_config.primary_language,
+                    ),
+                    localisations.get_localized_string(
+                        "commands.suggest.responses.blocked.description",
+                        user_config.primary_language,
+                    ),
+                ),
+                ephemeral=True,
+            )
+            return
+
         components = await cls.build_suggest_modal(
             guild_config=guild_config,
             localisations=localisations,
