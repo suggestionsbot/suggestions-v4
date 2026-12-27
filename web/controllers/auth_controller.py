@@ -577,6 +577,17 @@ class AuthController(Controller):
                 return result
 
         username, password, _ = await self.details_from_body(request)
+        await AuthenticationAttempts.create_via_username(username, "credentials")
+        if await AuthenticationAttempts.has_exceeded_limits(
+            username, self.account_lockout_limit, self.account_lockout_period
+        ):
+            alert(
+                request,
+                "Your authentication attempt is being rate limited. Please try again later.",
+                level="error",
+            )
+            return self._render_template(request, "auth/sign_in.jinja", status_code=429)
+
         user, response = await self.get_user_for_creds(request, username, password)
         if response is not None:
             return response
