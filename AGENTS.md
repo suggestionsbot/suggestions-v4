@@ -135,6 +135,8 @@ uv run ty check .
 - Reuse the existing templates for showing Discord content.
 - Check on the server that the user can manage the guild, on every guild page and form. Hiding a link or button isn't
   enough.
+- Suggestions and Queued suggestions should be visible to anyone in the guild. Moderation actions should be locked
+  behind manage guild permissions.
 
 **Text shown to users**
 

@@ -255,6 +255,7 @@ async def test_queues_a_message_edit(
         guild_id=GUILD_ID,
         exclude_buttons=False,
         as_resolved=False,
+        attempt=1,
         # The edit is deliberately delayed so votes cast together batch up
         scheduled=time.time() + 10,
         meta={"otel": {}},

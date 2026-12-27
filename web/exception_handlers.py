@@ -1,3 +1,4 @@
+import html
 import logging
 
 import commons
@@ -22,7 +23,7 @@ class RedirectForAuth(Exception):
     """Mark this authentication failure as a request to receive it"""
 
     def __init__(self, next_route: str):
-        self.next_route = next_route
+        self.next_route = html.escape(next_route)
 
 
 class APIRedirectForAuth(BaseModel):

@@ -1,4 +1,5 @@
 import hmac
+import html
 import logging
 import secrets
 import typing
@@ -128,10 +129,14 @@ class AuthController(Controller):
     @classmethod
     def validate_next_route(cls, next_route: str) -> str:
         # Basic open redirect checks
-        if not next_route.startswith("/"):
+        if (
+            not next_route.startswith("/")
+            or next_route.startswith("//")
+            or next_route.startswith("/\\")
+        ):
             next_route = "/"
 
-        return next_route
+        return html.escape(next_route)
 
     @staticmethod
     def _render_template(
@@ -280,7 +285,7 @@ class AuthController(Controller):
             request,
             "auth/select_provider.jinja",
             {
-                "next_route": next_route,
+                "next_route": html.escape(next_route),
                 "has_oauth": constants.HAS_IMPLEMENTED_OAUTH,
                 "has_registration": constants.ALLOW_REGISTRATION,
                 "has_magic_link": constants.HAS_IMPLEMENTED_MAGIC_LINK,
@@ -296,7 +301,7 @@ class AuthController(Controller):
         return self._render_template(
             request,
             "auth/sign_in_email.jinja",
-            {"next_route": next_route},
+            {"next_route": html.escape(next_route)},
         )
 
     @post("/sign_in/magic_link")
@@ -305,6 +310,13 @@ class AuthController(Controller):
         request: Request,
         next_route: str = "/",
     ) -> Template | Redirect:
+        alert(
+            request,
+            "Sorry, we currently don't allow authing via magic links",
+            level="error",
+        )
+        return Redirect(request.url_for("select_auth_provider"))
+
         body: typing.Any = request.scope.get("form")  # type: ignore
 
         if not body:
@@ -344,7 +356,7 @@ class AuthController(Controller):
             return self._render_template(
                 request,
                 "auth/sign_in_email.jinja",
-                {"next_route": next_route},
+                {"next_route": html.escape(next_route)},
                 status_code=429,
             )
 
@@ -356,7 +368,7 @@ class AuthController(Controller):
         await magic_link.save()
         back_url = (
             request.url_for("sign_in_email_callback")
-            + f"?next_route={next_route}&token={magic_link.token}"
+            + f"?next_route={html.escape(next_route)}&token={magic_link.token}"
         )
         await send_email(
             email,
@@ -576,6 +588,17 @@ class AuthController(Controller):
                 return result
 
         username, password, _ = await self.details_from_body(request)
+        await AuthenticationAttempts.create_via_username(username, "credentials")
+        if await AuthenticationAttempts.has_exceeded_limits(
+            username, self.account_lockout_limit, self.account_lockout_period
+        ):
+            alert(
+                request,
+                "Your authentication attempt is being rate limited. Please try again later.",
+                level="error",
+            )
+            return self._render_template(request, "auth/sign_in.jinja", status_code=429)
+
         user, response = await self.get_user_for_creds(request, username, password)
         if response is not None:
             return response

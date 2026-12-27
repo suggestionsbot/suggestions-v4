@@ -1237,14 +1237,14 @@ wheels = [
 
 [[package]]
 name = "function-cooldowns"
-version = "2.2.0"
+version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/58/e5/560bc1c01087b152511fc31ea6945dcdc9b9077573614edd60d0ad42ccef/function_cooldowns-2.2.0.tar.gz", hash = "sha256:b9c9ed1dc4e4b5f4b0c90bf945f521db98622148cba69aa6f6ff1bb707ca703d", size = 11901, upload-time = "2025-05-03T02:05:22.239Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/37/89/040c2306c22cfb09e69658f2c4df9d2eef787e2d41fda2f52284f4addcb5/function_cooldowns-2.3.0.tar.gz", hash = "sha256:4f2cc77de3811318ae9a471bce8303ed59de8666098e94bc23f6bf6894b8935a", size = 14815, upload-time = "2026-12-27T07:10:37.665Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/4a/644242c934306c234e44fdf26bd2c8096da9b92ed3813658717738908305/function_cooldowns-2.2.0-py3-none-any.whl", hash = "sha256:91cabb1051c76748f7970bf7b979e17a89f2f8fdf505bc2b45f62d7d277debcc", size = 19235, upload-time = "2025-05-03T02:05:20.492Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/dc/ed4f45906aa6b7932d7dfab5e13d8a8a39878dfbcb448f5c16df9b109284/function_cooldowns-2.3.0-py3-none-any.whl", hash = "sha256:0e6fe41287e3d428d0925cd47dde146b3226d1abe176da533e6d16009bda881a", size = 19676, upload-time = "2026-12-27T07:10:36.457Z" },
 ]
 
 [[package]]
@@ -3423,7 +3423,7 @@ requires-dist = [
     { name = "arrow", specifier = ">=1.4.0" },
     { name = "emoji", specifier = ">=2.16.0" },
     { name = "fastnanoid", specifier = ">=0.4.3" },
-    { name = "function-cooldowns", specifier = ">=2.2.0" },
+    { name = "function-cooldowns", specifier = ">=2.3.0" },
     { name = "hikari", extras = ["speedups"], git = "https://github.com/mplatypus/hikari.git?rev=feature%2Fmodals-v2" },
     { name = "hikari-lightbulb", specifier = ">=3.2.4" },
     { name = "httpx-oauth", specifier = ">=0.16.1" },

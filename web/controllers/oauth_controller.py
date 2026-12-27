@@ -1,3 +1,5 @@
+import html
+
 from web.constants import CUSTOMS_SECRET_PATH
 import asyncio
 import logging
@@ -281,7 +283,7 @@ class OAuthController(Controller):
         request: Request,
         provider: str,
         oauth_id: str,
-        email: str,
+        email: str | None,
         *,
         name: str = None,
     ) -> tuple[Users | None, Redirect | None, OAuthEntry | None]:
@@ -301,6 +303,16 @@ class OAuthController(Controller):
                 level="error",
             )
             return None, Redirect(request.url_for("link_oauth_accounts")), None
+
+        if email is None and (oauth_entry is None or oauth_entry.user is None):
+            # None if Discord has no email for them, or it is unverified
+            alert(
+                request,
+                "Your Discord account needs a verified email address to sign in. "
+                "Add or verify one in Discord, then try again.",
+                level="error",
+            )
+            return None, Redirect(request.url_for("select_oauth_provider")), None
 
         if oauth_entry is None:
             oauth_entry = OAuthEntry(
@@ -348,7 +360,7 @@ class OAuthController(Controller):
 
         # It may have updated
         #   If so, update the link email but not our sites one
-        oauth_entry.oauth_email = email
+        oauth_entry.oauth_email = email or oauth_entry.oauth_email
         oauth_entry.last_login = utc_now()
         await oauth_entry.save()
         return (
@@ -361,6 +373,7 @@ class OAuthController(Controller):
     async def get_select_provider(
         self, request: Request, next_route: str = "/"
     ) -> Template:
+        next_route = html.escape(next_route)
         return html_template(
             "oauth/select_provider.jinja",
             {
@@ -432,6 +445,7 @@ class OAuthController(Controller):
     async def login_via_provider(
         self, request: Request, next_route: str = "/guilds"
     ) -> Redirect | Template:
+        next_route = html.escape(next_route)
         provider_client = DISCORD_OAUTH
         provider = "discord"
         redirect_uri = request.url_for(
@@ -469,7 +483,10 @@ class OAuthController(Controller):
         request: Request,
         callback_state: str | None = Parameter(query="state", required=False),
     ) -> Template | Redirect:
-        if request.cookies.get("discord_state") != callback_state:
+        if (
+            callback_state is None
+            or request.cookies.get("discord_state") != callback_state
+        ):
             alert(
                 request,
                 "Something went wrong validating Discord made this request. Try again.",

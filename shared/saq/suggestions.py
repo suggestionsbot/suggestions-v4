@@ -3,6 +3,7 @@ from opentelemetry import trace
 
 from shared.saq.worker import SAQ_QUEUE, traced_task, enqueue_traced
 import logging
+import math
 import time
 from datetime import timedelta
 from itertools import batched
@@ -33,16 +34,20 @@ log = logging.getLogger(__name__)
 # Each batch is held in memory, and Redis waits while it applies one
 AUTOCOMPLETE_GUILDS_PER_BATCH = 50
 
+MAX_EDIT_ATTEMPTS = 30
+
 
 async def queue_suggestion_edit(
     suggestion_id: str,
     guild_id: int,
     exclude_buttons: bool = False,
     as_resolved: bool = False,
+    delay: int = 10,
+    attempt: int = 1,
 ) -> None:
     redis_key = f"saq:queue_suggestion_edit:{suggestion_id}"
     result = await constants.REDIS_CLIENT.set(
-        redis_key, suggestion_id, nx=True, ex=timedelta(seconds=9)
+        redis_key, suggestion_id, nx=True, ex=timedelta(seconds=delay - 1)
     )
     if result is None:
         # There is already a queued edit
@@ -55,7 +60,8 @@ async def queue_suggestion_edit(
         guild_id=guild_id,
         exclude_buttons=exclude_buttons,
         as_resolved=as_resolved,
-        scheduled=time.time() + 10,
+        attempt=attempt,
+        scheduled=time.time() + delay,
     )
 
 
@@ -156,6 +162,7 @@ async def edit_suggestion_message(
     guild_id: int,
     exclude_buttons: bool,
     as_resolved: bool,
+    attempt: int = 1,
 ) -> None:
     span = trace.get_current_span()
     if span.get_span_context().is_valid:
@@ -203,14 +210,36 @@ async def edit_suggestion_message(
         )
 
         try:
-            await client.edit_message(
-                suggestion.channel_id,
-                suggestion.message_id,
-                components=components,
-                # This must be set to None to clear old embeds
-                # to ensure we remain backwards compatible
-                embeds=None,
+            async with constants.DISCORD_EDIT_REST_CLIENT.acquire(
+                constants.BOT_TOKEN, hikari.TokenType.BOT
+            ) as edit_client:
+                await edit_client.edit_message(
+                    suggestion.channel_id,
+                    suggestion.message_id,
+                    components=components,
+                    # This must be set to None to clear old embeds
+                    # to ensure we remain backwards compatible
+                    embeds=None,
+                )
+
+        except hikari.RateLimitTooLongError as e:
+            if attempt >= MAX_EDIT_ATTEMPTS:
+                log.error(
+                    "Gave up editing a rate limited suggestion",
+                    extra={"suggestion.id": suggestion_id},
+                )
+                return
+
+            # Free the worker slot, otherwise one busy channel delays every guild
+            await queue_suggestion_edit(
+                suggestion_id=suggestion_id,
+                guild_id=guild_id,
+                exclude_buttons=exclude_buttons,
+                as_resolved=as_resolved,
+                delay=max(min(10 * attempt, 60), math.ceil(e.retry_after) + 1),
+                attempt=attempt + 1,
             )
+
         except hikari.NotFoundError:
             log.error(
                 "Suggestion was not found when attempting to edit",

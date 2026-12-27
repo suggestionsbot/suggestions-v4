@@ -237,6 +237,8 @@ if BOT_TOKEN is None:
 
 BOT_INVITE_URL = f"https://discord.com/oauth2/authorize?client_id={BOT_USER_ID}&permissions=395137379328&integration_type=0&scope=bot+applications.commands"
 DISCORD_REST_CLIENT = hikari.RESTApp()
+# Raises RateLimitTooLongError instead of sleeping for longer, so edits can be requeued
+DISCORD_EDIT_REST_CLIENT = hikari.RESTApp(max_rate_limit=2)
 
 # CloudFlare R2
 CF_R2_ACCESS_KEY = get_secret("CF_R2_ACCESS_KEY", infisical_client)

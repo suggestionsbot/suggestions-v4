@@ -84,7 +84,13 @@ load_dotenv()
 @asgi("/admin/", is_mount=True, copy_scope=True)
 async def admin(scope: "Scope", receive: "Receive", send: "Send") -> None:
     request = Request(scope, receive, send)
-    await EnsureAuth.get_user_from_connection(request, possible_redirect="/admin/")
+    user: Users | None = await EnsureAuth.get_user_from_connection(
+        request, possible_redirect="/admin/"
+    )
+    if not user or user and not user.admin:
+        await AuthController.logout_current_user(request)
+        raise RedirectForAuth("/admin/")
+
     await configure_piccolo_admin()(scope, receive, send)
 
 
@@ -153,7 +159,12 @@ async def inject_alerts_on_ui_view(request: Request) -> dict[str, str] | None:
     if "user" not in request.scope:
         # Try to ensure we always have a user present
         # even if the route doesn't explicitly want one
-        if "X-API-KEY" in request.headers:
+        if (
+            "X-API-KEY" in request.headers
+            and hasattr(request, "route_handler")
+            and "is_api_route" in request.route_handler.opt
+            and request.route_handler.opt["is_api_route"] is True
+        ):
             raw_token = request.headers["X-API-KEY"]
             if await APIToken.validate_token_is_valid(raw_token):
                 api_token = await APIToken.get_instance_from_token(raw_token)

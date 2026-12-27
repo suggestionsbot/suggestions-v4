@@ -208,6 +208,10 @@ class GuildConfigs(AuditMixin, Table):
         """Build and return the suggestion button components."""
         message: str | None = self.premium.suggestion_button_message_prefix
         button_message: str | None = self.premium.suggestion_button_message
+        if not await self.premium_is_enabled():
+            # No premium, no customs
+            message = button_message = None
+
         if message is None:
             message: str = LOCALISATIONS.get_localized_string(
                 "menus.guild_configuration.responses.sent_suggestions_button.description",
@@ -290,27 +294,57 @@ class GuildConfigs(AuditMixin, Table):
             True if the user is on cooldown and has been told as such
 
         """
+        if not await self.premium_is_enabled():
+            # No premium, no custom cooldowns
+            return False
+
         assert self.premium is not None
         if self.premium.cooldown_amount is None:
             # No custom cooldown to do
             return False
 
-        return_value = False
-        redis_key = f"premium:custom_cooldown:{self.guild_id}"
-        redis_state = await REDIS_CLIENT.get(redis_key)
         from shared.tables.premium_guild_config import CooldownPeriod
 
-        cooldown = Cooldown(
-            self.premium.cooldown_amount,
-            CooldownPeriod(self.premium.cooldown_period).as_timedelta(),
-            bucket=user_cooldown_bucket,
-        )
-        if redis_state is not None and redis_state:
-            cooldown.load_from_state(orjson.loads(redis_state))
+        redis_key = f"premium:custom_cooldown:{self.guild_id}"
+        lock_key = f"premium:custom_cooldown:lock:{self.guild_id}"
 
         try:
-            await cooldown.increment(ctx.interaction)
+            async with REDIS_CLIENT.lock(
+                lock_key,
+                timeout=5,
+                blocking_timeout=10,
+                sleep=0.01,
+            ):
+                # Locked per guild as the state is shared by the whole guild.
+                # We wait longer than the lock can live, so a
+                # crashed holder can't fail the next invocation
+                redis_state = await REDIS_CLIENT.get(redis_key)
+                cooldown = Cooldown(
+                    self.premium.cooldown_amount,
+                    CooldownPeriod(self.premium.cooldown_period).as_timedelta(),
+                    bucket=user_cooldown_bucket,
+                )
+
+                try:
+                    if redis_state is not None and redis_state:
+                        cooldown.load_from_state(orjson.loads(redis_state))
+
+                    await cooldown.increment(ctx.interaction)
+                    await REDIS_CLIENT.set(
+                        redis_key,
+                        orjson.dumps(cooldown.get_state()),
+                        # Expire after two months as we support up to
+                        # a month so this will keep it clean
+                        ex=int(datetime.timedelta(days=60).total_seconds()),
+                    )
+
+                finally:
+                    # Otherwise its task and timers keep it in memory
+                    cooldown.teardown()
+
         except CallableOnCooldown as exception:
+            # The lock is already released here, so
+            # Discord and the database can't hold it up
             link_id = await utils.otel.generate_trace_link_state()
             otel_ctx = await utils.otel.get_context_from_link_state(link_id)
 
@@ -356,14 +390,7 @@ class GuildConfigs(AuditMixin, Table):
                     ),
                     ephemeral=True,
                 )
-                return_value = True
 
-        await REDIS_CLIENT.set(
-            redis_key,
-            orjson.dumps(cooldown.get_state()),
-            # Expire after two months as we support up to
-            # a month so this will keep it clean
-            ex=int(datetime.timedelta(days=60).total_seconds()),
-        )
-        del cooldown
-        return return_value
+            return True
+
+        return False
