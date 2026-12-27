@@ -84,7 +84,13 @@ load_dotenv()
 @asgi("/admin/", is_mount=True, copy_scope=True)
 async def admin(scope: "Scope", receive: "Receive", send: "Send") -> None:
     request = Request(scope, receive, send)
-    await EnsureAuth.get_user_from_connection(request, possible_redirect="/admin/")
+    user: Users | None = await EnsureAuth.get_user_from_connection(
+        request, possible_redirect="/admin/"
+    )
+    if not user or user and not user.admin:
+        await AuthController.logout_current_user(request)
+        raise RedirectForAuth("/admin/")
+
     await configure_piccolo_admin()(scope, receive, send)
 
 
