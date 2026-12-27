@@ -54,7 +54,7 @@ from web.controllers import (
     OAuthController,
 )
 from web.discord_markdown import render as render_markdown
-from web.controllers.api import APIAlertController, APIAuthTokenController
+from web.controllers.api import APIAuthTokenController
 from web.endpoints import (
     favicon,
     home,
@@ -368,7 +368,6 @@ routes = [
     send_update_test,
     send_update_for_real,
     AuthController,
-    APIAlertController,
     APIAuthTokenController,
     OAuthController,
     GuildController,
