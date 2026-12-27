@@ -9,7 +9,7 @@ dependencies = [
     "arrow>=1.4.0",
     "emoji>=2.16.0",
     "fastnanoid>=0.4.3",
-    "function-cooldowns>=2.2.0",
+    "function-cooldowns>=2.3.0",
     "hikari-lightbulb>=3.2.4",
     "hikari[speedups]",
     "httpx-oauth>=0.16.1",
