@@ -250,7 +250,16 @@ class SuggestionsQueueMenu:
                 QueuedSuggestions.guild_configuration.premium,  # ty:ignore[invalid-argument-type]
             ).get(
                 # This is the PK here not sID
-                QueuedSuggestions.id == int(queued_suggestion_id)
+                And(
+                    Where(
+                        QueuedSuggestions.id, int(queued_suggestion_id), operator=Equal
+                    ),
+                    Where(
+                        QueuedSuggestions.guild_configuration.guild_id,
+                        ctx.guild_id,
+                        operator=Equal,
+                    ),
+                )
             )
 
             await CommandInvokes.create(
