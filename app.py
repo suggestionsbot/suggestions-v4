@@ -159,7 +159,12 @@ async def inject_alerts_on_ui_view(request: Request) -> dict[str, str] | None:
     if "user" not in request.scope:
         # Try to ensure we always have a user present
         # even if the route doesn't explicitly want one
-        if "X-API-KEY" in request.headers:
+        if (
+            "X-API-KEY" in request.headers
+            and hasattr(request, "route_handler")
+            and "is_api_route" in request.route_handler.opt
+            and request.route_handler.opt["is_api_route"] is True
+        ):
             raw_token = request.headers["X-API-KEY"]
             if await APIToken.validate_token_is_valid(raw_token):
                 api_token = await APIToken.get_instance_from_token(raw_token)
