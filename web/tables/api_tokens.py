@@ -80,6 +80,7 @@ class APIToken(AuditMixin, Table, tablename="api_token"):
         return (
             await cls.exists()
             .where(cls.token == token)
+            .where(cls.user.active == True)
             .where(utc_now() < cls.expiry_date)
             .run()
         )
