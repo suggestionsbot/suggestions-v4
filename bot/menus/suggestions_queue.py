@@ -251,12 +251,21 @@ class SuggestionsQueueMenu:
             ).get(
                 # This is the PK here not sID
                 And(
-                    Where(
-                        QueuedSuggestions.id, int(queued_suggestion_id), operator=Equal
+                    And(
+                        Where(
+                            QueuedSuggestions.id,
+                            int(queued_suggestion_id),
+                            operator=Equal,
+                        ),
+                        Where(
+                            QueuedSuggestions.guild_configuration.guild_id,
+                            ctx.guild_id,
+                            operator=Equal,
+                        ),
                     ),
                     Where(
-                        QueuedSuggestions.guild_configuration.guild_id,
-                        ctx.guild_id,
+                        QueuedSuggestions.state_raw,
+                        QueuedSuggestionStateEnum.PENDING.value,
                         operator=Equal,
                     ),
                 )
