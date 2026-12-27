@@ -1,3 +1,4 @@
+import io
 import logging
 from typing import cast
 
@@ -76,6 +77,24 @@ class ClearCmd(
             action="/clear",
             command_type=CommandTypes.SLASH_COMMAND,
         )
+        if self.anonymously and not guild_config.allow_anonymous_moderators:
+            extra = {}
+            if self.response is not None:
+                extra["attachment"] = hikari.files.Bytes(
+                    io.StringIO(self.response),
+                    "response.txt",
+                )
+
+            await ctx.respond(
+                localisations.get_localized_string(
+                    "commands.resolve.responses.not_allowed_anonymous",
+                    user_config.primary_language,
+                ),
+                ephemeral=True,
+                **extra,  # ty:ignore[invalid-argument-type]
+            )
+            return
+
         suggestion: Suggestions | QueuedSuggestions | None = (
             await Suggestions.fetch_suggestion(self.suggestion_id, guild_config.guild_id)
         )
