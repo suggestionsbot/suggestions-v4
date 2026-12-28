@@ -275,7 +275,7 @@ async def test_user_payment_sets_expiry_date(
 
     assert caplog.messages == [
         f"Created 1 UserTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'UserOne' for user '{user.id} ({user.email})'"
+        f"and data 'UserOne' for user '{user.id}'"
     ]
     assert await GuildTokens().count() == 0
     assert await UserTokens().count() == 1
@@ -312,7 +312,7 @@ async def test_user_payment_sets_expiry_date_when_not_paid(
 
     assert caplog.messages == [
         f"Created 1 UserTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'UserOne' for user '{user.id} ({user.email})'"
+        f"and data 'UserOne' for user '{user.id}'"
     ]
     assert await UserTokens().count() == 1
     ut = await UserTokens().objects().first()

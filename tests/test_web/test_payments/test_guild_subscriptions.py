@@ -252,7 +252,7 @@ async def test_with_one_guild_item(
 
     assert caplog.messages == [
         f"Created 1 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildOne' for user '{user.id} ({user.email})'"
+        f"and data 'GuildOne' for user '{user.id}'"
     ]
     assert await GuildTokens().count() == 1
 
@@ -280,7 +280,7 @@ async def test_payment_sets_expiry_date(
 
     assert caplog.messages == [
         f"Created 1 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildOne' for user '{user.id} ({user.email})'"
+        f"and data 'GuildOne' for user '{user.id}'"
     ]
     assert await GuildTokens().count() == 1
     gt_1 = await GuildTokens().objects().first()
@@ -317,7 +317,7 @@ async def test_payment_sets_expiry_date_when_not_paid(
 
     assert caplog.messages == [
         f"Created 1 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildOne' for user '{user.id} ({user.email})'"
+        f"and data 'GuildOne' for user '{user.id}'"
     ]
     assert await GuildTokens().count() == 1
     gt_1 = await GuildTokens().objects().first()
@@ -353,7 +353,7 @@ async def test_with_guild_item_quantity_two(
 
     assert caplog.messages == [
         f"Created 2 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildOne' for user '{user.id} ({user.email})'"
+        f"and data 'GuildOne' for user '{user.id}'"
     ]
     assert await GuildTokens().count() == QUANTITY_OF_TWO
 
@@ -383,9 +383,9 @@ async def test_with_two_guild_items(
 
     assert caplog.messages == [
         f"Created 1 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildOne' for user '{user.id} ({user.email})'",
+        f"and data 'GuildOne' for user '{user.id}'",
         f"Created 1 GuildTokens for subscription '{BASE_SUBSCRIPTION_EVENT_ID}' "
-        f"and data 'GuildTwo' for user '{user.id} ({user.email})'",
+        f"and data 'GuildTwo' for user '{user.id}'",
     ]
     assert await GuildTokens().count() == QUANTITY_OF_TWO
 
