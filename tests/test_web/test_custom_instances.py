@@ -46,6 +46,8 @@ BASE_URL = "/stripe/custom_instances"
 BOT_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GabcDE." + "a" * 38
 CLIENT_SECRET = "s3cret-" + "b" * 25
 CLIENT_ID = "123456789012345678"
+# Discord gives a bot the same ID as its application
+BOT_ID = int(CLIENT_ID)
 ALL_OK = dict.fromkeys(("postgres", "redis", "saq", "bot"), "ok")
 VALID_FORM = {
     "dashboard_subdomain": "my-community",
@@ -62,7 +64,7 @@ def configured(monkeypatch, redis_client, discord_rest) -> None:
         constants, "CUSTOM_INSTANCE_PUBLIC_KEY", bytes(PRIVATE_KEY.public_key).hex()
     )
     discord_rest.fetch_my_user.return_value = Mock(
-        id=hikari.Snowflake(555), username="Community Bot"
+        id=hikari.Snowflake(BOT_ID), username="Community Bot"
     )
     discord_rest.create_dm_channel.return_value = Mock(id=hikari.Snowflake(777))
     set_problems(monkeypatch, [])
@@ -120,7 +122,7 @@ async def make_submitted(user: Users, **columns) -> CustomInstances:
         "oauth_client_id": "encrypted-id",
         "oauth_client_secret": "encrypted-secret",
         "bot_name": "Community Bot",
-        "bot_id": 555,
+        "bot_id": BOT_ID,
         "submitted_at": utc_now(),
         "has_been_submitted": True,
         "has_saved_subdomain": True,
@@ -300,9 +302,24 @@ async def test_saving_everything(test_client) -> None:
     assert decrypt(saved.bot_token) == BOT_TOKEN
     assert decrypt(saved.oauth_client_id) == CLIENT_ID
     assert decrypt(saved.oauth_client_secret) == CLIENT_SECRET
-    assert (saved.bot_id, saved.bot_name) == (555, "Community Bot")
+    assert (saved.bot_id, saved.bot_name) == (BOT_ID, "Community Bot")
     # Saving isn't submitting
     assert saved.status is InstanceStatus.NEEDS_CONFIGURATION
+
+
+async def test_the_client_id_has_to_be_the_bots_own(test_client) -> None:
+    given = Given.user("owner@suggestions.gg")
+    instance = await make_instance(given.object)
+    path = f"/{instance.public_id}"
+    form = {**VALID_FORM, "oauth_client_id": str(BOT_ID + 1)}
+    resp = await send_form(test_client, given.session_cookie, path, form)
+    assert "for a different application to your bot" in resp.text
+    assert (await reload(instance)).missing_fields == ["oauth_client_id"]
+
+    # Only checked against a token sent with it
+    form = {"oauth_client_id": str(BOT_ID + 1)}
+    await send_form(test_client, given.session_cookie, path, form)
+    assert (await reload(instance)).missing_fields == []
 
 
 async def test_valid_values_are_kept_when_another_is_wrong(test_client) -> None:
@@ -385,7 +402,7 @@ async def test_mistaken_pastes_are_refused(
 
 async def test_a_bot_can_be_used_again_when_its_free(test_client) -> None:
     other = Given.user("other@suggestions.gg").object
-    await make_submitted(other, bot_id=555, ended_at=utc_now())
+    await make_submitted(other, bot_id=BOT_ID, ended_at=utc_now())
     await make_submitted(other, bot_id=444)
     given = Given.user("owner@suggestions.gg")
     instance = await make_instance(given.object)
@@ -400,7 +417,7 @@ async def test_a_bot_can_be_used_again_when_its_free(test_client) -> None:
         )
         assert resp.status_code == 302
 
-    assert (await reload(instance)).bot_id == 555
+    assert (await reload(instance)).bot_id == BOT_ID
 
 
 async def test_a_token_discord_refuses(test_client, discord_rest) -> None:
@@ -442,7 +459,7 @@ async def test_submitting_from_another_tab_wins(test_client, discord_rest) -> No
         await CustomInstances.update({CustomInstances.submitted_at: utc_now()}).where(
             CustomInstances.id == instance.id
         )
-        return Mock(id=hikari.Snowflake(555), username="Another Bot")
+        return Mock(id=hikari.Snowflake(BOT_ID), username="Another Bot")
 
     discord_rest.fetch_my_user.side_effect = submit_meanwhile
     resp = await send_form(
@@ -578,7 +595,7 @@ async def test_only_the_fields_on_the_form_can_be_saved(test_client) -> None:
     # Set by us whenever anything is saved
     changed.discard("last_modified_at")
     assert changed == from_the_form | from_discord
-    assert after["bot_id"] == 555
+    assert after["bot_id"] == BOT_ID
 
 
 async def test_configuring_works_while_discord_is_down(test_client, users_guilds) -> None:
@@ -611,11 +628,11 @@ async def test_live_instances_have_an_invite_for_their_own_bot(
 ) -> None:
     given = Given.user("owner@suggestions.gg")
     instance = await make_running(given.object, **columns)
-    assert httpx.URL(instance.invite_url).params["client_id"] == "555"
+    assert httpx.URL(instance.invite_url).params["client_id"] == CLIENT_ID
     for path in ("", f"/{instance.public_id}"):
         resp = await open_page(test_client, given.session_cookie, path)
         assert ("Invite bot" in resp.text) is can_invite
-        assert ("client_id=555" in resp.text) is can_invite
+        assert (f"client_id={BOT_ID}" in resp.text) is can_invite
 
 
 @pytest.mark.parametrize("submitted_at", [None, utc_now()])
@@ -742,7 +759,7 @@ async def test_admin_routes_need_an_admin(test_client) -> None:
     ("query", "expected"),
     [
         ("community", True),
-        ("555", True),
+        (CLIENT_ID, True),
         ("find-me", True),
         ("OWNER@", True),
         ("someone else", False),
