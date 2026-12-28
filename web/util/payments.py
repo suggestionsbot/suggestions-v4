@@ -9,7 +9,7 @@ from arrow import Arrow
 
 from shared.utils import ntfy
 from web import constants
-from web.tables import GuildTokens, Users, UserTokens
+from web.tables import GuildTokens, Users, UserTokens, CustomInstances
 from web.util.table_mixins import utc_now
 
 logger = logging.getLogger(__name__)
@@ -143,6 +143,52 @@ async def provision_new_user_subscription(
     )
 
 
+async def provision_new_custom_instance_subscription(
+    item, *, subscription_id: str, user: Users, subscription_status: str
+) -> None:
+    subscription_item_id = item["id"]
+    does_exist = (
+        await CustomInstances.exists()
+        .where(CustomInstances.subscription_id == subscription_id)
+        .where(CustomInstances.subscription_item_id == subscription_item_id)
+    )
+    if does_exist:
+        # Already handled way in the past
+        logger.debug(
+            "Got asked to fulfil custom instance purchase for '%s' but was already handled",
+            subscription_id,
+            extra={
+                "user.id": user.id,
+                "stripe.subscription.id": subscription_id,
+                "stripe.subscription.item.id": subscription_item_id,
+            },
+        )
+        return
+
+    sub_expires_at = await get_subscription_expiry(item, subscription_status)
+    for _ in range(item["quantity"]):
+        # Make one token per entry
+        ci = CustomInstances(
+            subscription_id=subscription_id,
+            user=user,
+            expires_at=sub_expires_at.datetime,
+            subscription_item_id=subscription_item_id,
+        )
+        await ci.save()
+
+    logger.debug(
+        "Created %s CustomInstances for subscription '%s' and data '%s' for user '%s'",
+        item["quantity"],
+        subscription_id,
+        item["id"],
+        user.id,
+        extra={
+            "user.id": user.id,
+            "stripe.subscription.id": subscription_id,
+        },
+    )
+
+
 async def get_subscription_expiry(item, subscription_status: str) -> Arrow:
     # invoice.paid will also update the expiry to be more correct as required
     if subscription_status in PROVISION_STATUS_TYPES:
@@ -201,6 +247,14 @@ async def handle_customer_subscription_created(
                     subscription_status=subscription["status"],
                 )
 
+            elif item["price"]["id"] == constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY:
+                await provision_new_custom_instance_subscription(
+                    item,
+                    subscription_id=subscription_id,
+                    user=user,
+                    subscription_status=subscription["status"],
+                )
+
             else:
                 logger.warning(
                     "Observed price id '%s' needing to be "
@@ -236,6 +290,16 @@ async def update_user_tokens_expiry_from_subscription(
     ):
         ut.expires_at = expires_at
         await ut.save()
+
+
+async def update_custom_instance_expiry_from_subscription(
+    subscription_id: str, expires_at: datetime.datetime
+) -> None:
+    for ci in await CustomInstances.objects().where(
+        CustomInstances.subscription_id == subscription_id
+    ):
+        ci.expires_at = expires_at
+        await ci.save()
 
 
 async def handle_updated_guild_subscriptions(event) -> None:
@@ -325,6 +389,93 @@ async def handle_updated_guild_subscriptions(event) -> None:
             )
 
 
+async def handle_updated_custom_instance_subscription(event) -> None:
+    """Handles the update of custom instance subscriptions."""
+    # Two key cases are increase or decrease quantity
+    seen_item_ids: set[str] = set()
+    subscription = event["data"]["object"]
+    subscription_id = subscription["id"]
+    for item in subscription["items"]["data"]:
+        if item["price"]["id"] != constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY:
+            continue
+
+        subscription_item_id = item["id"]
+        seen_item_ids.add(subscription_item_id)
+        stripe_total = item["quantity"]
+        current_total = (
+            await CustomInstances.count()
+            .where(CustomInstances.subscription_id == subscription_id)
+            .where(CustomInstances.subscription_item_id == subscription_item_id)
+        )
+
+        expires_at = await get_subscription_expiry(item, subscription["status"])
+        await update_custom_instance_expiry_from_subscription(
+            subscription_id, expires_at.datetime
+        )
+
+        if stripe_total == current_total:
+            # Something else changed
+            continue
+
+        if stripe_total > current_total:
+            # We need more
+            logger.debug(
+                "User increased custom instances on current subscription",
+                extra={"stripe.subscription.id": subscription_id},
+            )
+            customer = await stripe.Customer.retrieve_async(
+                event["data"]["object"]["customer"]
+            )
+            user_from_session = await Users.objects().get(
+                Users.email == customer["email"]
+            )
+            expires_at = arrow.get(item["current_period_end"]).shift(days=5).datetime
+            for _ in range(stripe_total - current_total):
+                ci = CustomInstances(
+                    subscription_id=subscription_id,
+                    user=user_from_session,
+                    expires_at=expires_at,
+                    subscription_item_id=subscription_item_id,
+                )
+                await ci.save()
+
+        elif stripe_total < current_total:
+            # we need less
+            logger.debug(
+                "User decreased guilds on current subscription",
+                extra={"stripe.subscription.id": subscription_id},
+            )
+            all_ci = (
+                await CustomInstances.objects()
+                .where(CustomInstances.subscription_id == subscription_id)
+                .where(CustomInstances.subscription_item_id == subscription_item_id)
+            )
+            for i in range(current_total - stripe_total):
+                try:
+                    ci = all_ci[i]
+                except IndexError:
+                    # sometimes this gets out of sync
+                    # if stripe has a number that didnt get built in our db
+                    break
+
+                await ci.delete().where(CustomInstances.id == ci.id)
+
+    all_item_ids = await CustomInstances.select(
+        CustomInstances.subscription_item_id
+    ).where(CustomInstances.subscription_id == subscription_id)
+    all_item_ids_set = {i["subscription_item_id"] for i in all_item_ids}
+    removed_items = all_item_ids_set.difference(seen_item_ids)
+    if removed_items:
+        # Something got removed and rather then do the reasonable thing
+        # and look at stripe objects we can just do this
+        for removed_item_id in removed_items:
+            await (
+                CustomInstances.delete()
+                .where(CustomInstances.subscription_id == subscription_id)
+                .where(CustomInstances.subscription_item_id == removed_item_id)
+            )
+
+
 async def handle_updated_user_subscriptions(event) -> None:
     """Handles the update of user subscriptions.
 
@@ -349,6 +500,7 @@ async def handle_customer_subscription_updated(event) -> None:
     """Handle changes to a subscription."""
     await handle_updated_guild_subscriptions(event)
     await handle_updated_user_subscriptions(event)
+    await handle_updated_custom_instance_subscription(event)
 
 
 async def handle_customer_subscription_deleted(event) -> None:
@@ -356,6 +508,9 @@ async def handle_customer_subscription_deleted(event) -> None:
     subscription_id: str = event["data"]["object"]["id"]
     await UserTokens.delete().where(UserTokens.subscription_id == subscription_id)
     await GuildTokens.delete().where(GuildTokens.subscription_id == subscription_id)
+    await CustomInstances.delete().where(
+        CustomInstances.subscription_id == subscription_id
+    )
 
 
 async def handle_invoice_paid(event) -> None:
@@ -432,6 +587,41 @@ async def handle_invoice_paid(event) -> None:
 
             logger.debug(
                 "Updated %s UserTokens within invoice.paid",
+                len(all_objects),
+                extra={"stripe.subscription.id": subscription_id},
+            )
+
+        elif (
+            line_item["pricing"]["price_details"]["price"]
+            == constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY
+        ):
+            subscription_id = line_item["parent"]["subscription_item_details"][
+                "subscription"
+            ]
+            subscription = await stripe.Subscription.retrieve_async(subscription_id)
+            user_items = [
+                i
+                for i in subscription["items"]["data"]
+                if i["price"]["id"] == constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY
+            ]
+            if len(user_items) == 0:
+                logger.critical("Expected at-least one custom instance sku, found none")
+                continue
+
+            expires_at = (
+                arrow.get(user_items[0]["current_period_end"]).shift(days=5).datetime
+            )
+            # Try update but if they dont exist then subscription create will set
+            # the correct value for us anyway
+            all_objects = await CustomInstances.objects().where(
+                CustomInstances.subscription_id == subscription_id
+            )
+            for ci in all_objects:
+                ci.expires_at = expires_at
+                await ci.save()
+
+            logger.debug(
+                "Updated %s CustomInstances within invoice.paid",
                 len(all_objects),
                 extra={"stripe.subscription.id": subscription_id},
             )
