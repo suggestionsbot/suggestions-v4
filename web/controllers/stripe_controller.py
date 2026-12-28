@@ -3,7 +3,6 @@ import html
 from bot.constants import (
     ENABLE_FREE_GUILD_PREMIUM,
     ENABLE_FREE_USER_PREMIUM,
-    IS_CUSTOM_BOT,
 )
 import commons
 import datetime
@@ -488,36 +487,6 @@ class StripeController(Controller):
             alert(request, "Thanks, I have changed that value.", level="success")
 
         return Redirect(request.url_for("manage_user_tokens"))
-
-    @get("/custom_instances", name="manage_custom_instances", middleware=[EnsureAuth])
-    async def manage_custom_instances(self, request: Request) -> Template:
-        # TODO Reowkr this
-        guild_tokens = (
-            await GuildTokens.objects()
-            .where(GuildTokens.user == request.user)
-            .order_by(GuildTokens.id)
-        )
-        # Only show upgrade existing sub when gifts aren't present
-        has_tokens = False
-        for gt in guild_tokens:
-            if "gift" not in gt.subscription_id:
-                has_tokens = True
-
-        oauth_entry: OAuthEntry = await request.user.get_oauth_entry()
-        guilds = await DISCORD_OAUTH.get_user_guilds(
-            oauth_entry.access_token, user_id=oauth_entry.oauth_id
-        )
-        guild_names = {int(i["id"]): i["name"] for i in guilds}
-        return html_template(
-            "stripe/customs/manage.jinja",
-            {
-                "tokens": guild_tokens,
-                "has_tokens": has_tokens,
-                "guilds": guilds,
-                "guild_names": guild_names,
-                "is_custom_bot": IS_CUSTOM_BOT,
-            },
-        )
 
     @get("/customs/callback", name="stripe_customs_callback", middleware=[EnsureAuth])
     async def customers_callback(

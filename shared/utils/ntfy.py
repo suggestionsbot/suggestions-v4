@@ -16,6 +16,7 @@ async def notify_ethan_of_something(
     priority: Literal[1, 2, 3, 4, 5] = 3,
     tags: str | None = None,
     internal_error_reference: InternalErrors | None = None,
+    buttons: dict[str, str] | None = None,
 ) -> None:
     """Send notifications to Ethan for review.
 
@@ -37,6 +38,10 @@ async def notify_ethan_of_something(
         Good example is 'warning' or 'rotating_light'
     internal_error_reference: InternalErrors | None
         If present, adds a link to view the error in the dashboard.
+    buttons: dict[str, str] | None
+        Buttons to show on the notification, as labels to the url they open.
+
+        ntfy allows three at most, including the one for an internal error.
 
     """
     actions = []
@@ -48,6 +53,9 @@ async def notify_ethan_of_something(
                 "url": internal_error_reference.url,
             }
         )
+
+    for label, url in (buttons or {}).items():
+        actions.append({"action": "view", "label": label, "url": url})
 
     headers = {
         "Authorization": f"Bearer {NTFY_API_KEY}",

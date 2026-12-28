@@ -121,6 +121,9 @@
                     {{ dropdown_item('Invoke Stats', url_for('view_invoke_stats')) }}
                     {% if not is_custom_bot %}
                         {{ dropdown_item('Gift Guild Premium', url_for('create_gift')) }}
+                        {{ dropdown_item('Manage Custom Instances', url_for('admin_custom_instances')) }}
+                    {% else %}
+                        {{ dropdown_item('Import Guild Settings', url_for('import_guild_settings')) }}
                     {% endif %}
                     {{ end_dropdown() }}
                 {% else %}

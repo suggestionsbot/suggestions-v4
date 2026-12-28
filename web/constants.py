@@ -227,6 +227,9 @@ STRIPE_CUSTOMER_PORTAL = get_secret("STRIPE_CUSTOMER_PORTAL", infisical_client)
 STRIPE_WEBHOOK_SECRET = get_secret("STRIPE_WEBHOOK_SECRET", infisical_client)
 stripe.api_key = STRIPE_API_KEY
 
+CUSTOM_INSTANCE_PUBLIC_KEY: str | None = os.environ.get("CUSTOM_INSTANCE_PUBLIC_KEY")
+"""Encrypts what users give us for custom instances. See custom_instance_secrets.py"""
+
 # Bot Items
 BOT_USER_ID = (
     474051954998509571
@@ -238,7 +241,9 @@ if BOT_TOKEN is None:
     logger.debug("Using secret_path of %s for this process", CUSTOMS_SECRET_PATH)
     BOT_TOKEN = get_secret("BOT_TOKEN", infisical_client, secret_path=CUSTOMS_SECRET_PATH)
 
-BOT_INVITE_URL = f"https://discord.com/oauth2/authorize?client_id={BOT_USER_ID}&permissions=395137379328&integration_type=0&scope=bot+applications.commands"
+BOT_INVITE_URL = "https://discord.com/oauth2/authorize?permissions=395137379328&integration_type=0&scope=bot+applications.commands"
+"""Needs a client_id adding, as custom instances have their own"""
+
 DISCORD_REST_CLIENT = hikari.RESTApp()
 # Raises RateLimitTooLongError instead of sleeping for longer, so edits can be requeued
 DISCORD_EDIT_REST_CLIENT = hikari.RESTApp(max_rate_limit=2)
