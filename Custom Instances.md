@@ -206,6 +206,7 @@ Add these under `services` in the stack above. The web and bot containers run mi
       <<: *common-variables
       CLUSTER_NAME: XXX
       POSTGRES_DB: XXX
+      SERVING_DOMAIN: "ADDRESS.suggestions.bot"
       REDIS_URL: "redis://default:password@suggestions_custom_redis:2402/N"
     deploy:
       resources:
@@ -226,6 +227,7 @@ Add these under `services` in the stack above. The web and bot containers run mi
       SHARDS_PER_CLUSTER: "10"
       SYNC_APPLICATION_COMMANDS: "1"
       POSTGRES_DB: XXX
+      SERVING_DOMAIN: "ADDRESS.suggestions.bot"
       REDIS_URL: "redis://default:password@suggestions_custom_redis:2402/N"
     deploy:
       resources:
