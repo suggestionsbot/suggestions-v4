@@ -595,6 +595,40 @@ async def test_configuring_works_while_discord_is_down(test_client, users_guilds
     assert (await reload(instance)).guild_ids_to_export == [1]
 
 
+@pytest.mark.parametrize(
+    ("columns", "can_invite"),
+    [
+        ({}, True),
+        # The new details may be for another bot, which isn't running yet
+        ({"deployed_at": None}, False),
+        ({"submitted_at": None}, False),
+        ({"expires_at": utc_now()}, False),
+        ({"ended_at": utc_now()}, False),
+    ],
+)
+async def test_live_instances_have_an_invite_for_their_own_bot(
+    test_client, columns: dict, *, can_invite: bool
+) -> None:
+    given = Given.user("owner@suggestions.gg")
+    instance = await make_running(given.object, **columns)
+    assert httpx.URL(instance.invite_url).params["client_id"] == "555"
+    for path in ("", f"/{instance.public_id}"):
+        resp = await open_page(test_client, given.session_cookie, path)
+        assert ("Invite bot" in resp.text) is can_invite
+        assert ("client_id=555" in resp.text) is can_invite
+
+
+@pytest.mark.parametrize("submitted_at", [None, utc_now()])
+async def test_pages_explain_how_to_keep_the_bot_private(
+    test_client, submitted_at
+) -> None:
+    given = Given.user("owner@suggestions.gg")
+    instance = await make_running(given.object, submitted_at=submitted_at)
+    resp = await open_page(test_client, given.session_cookie, f"/{instance.public_id}")
+    assert resp.text.count("Public Bot") == 1
+    assert resp.text.count("Install Link") == 1
+
+
 async def test_submitting_needs_everything(test_client, notify) -> None:
     given = Given.user("owner@suggestions.gg")
     instance = await make_submitted(
@@ -753,7 +787,9 @@ async def test_deploying_waits_for_health(test_client, monkeypatch, discord_rest
     assert (await reload(instance)).status is InstanceStatus.LIVE
     assert (await reload(instance)).deployed_subdomain == instance.dashboard_subdomain
     discord_rest.create_message.assert_awaited_once()
-    assert instance.dashboard_url in discord_rest.create_message.await_args.args[1]
+    message = discord_rest.create_message.await_args.args[1]
+    assert instance.dashboard_url in message
+    assert instance.invite_url in message
 
 
 async def test_admin_search_by_discord_id(test_client) -> None:

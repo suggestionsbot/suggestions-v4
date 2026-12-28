@@ -19,7 +19,7 @@ from piccolo.columns.indexes import IndexMethod
 from piccolo.table import Table
 
 from bot.utils.id import generate_dashboard_subdomain
-from web.constants import SERVING_DOMAIN
+from web.constants import BOT_INVITE_URL, SERVING_DOMAIN
 from web.util import AuditMixin
 from web.util.table_mixins import utc_now
 
@@ -167,6 +167,11 @@ class CustomInstances(AuditMixin, Table):
     def oauth_callback_url(self) -> str:
         """The OAuth callback URL for this instance for the user to configure"""
         return f"{self.dashboard_url}/auth/oauth/discord/authorize"
+
+    @property
+    def invite_url(self) -> str:
+        """Invites their bot to a guild. Only works once we have its token."""
+        return f"{BOT_INVITE_URL}&client_id={self.bot_id}"
 
     @property
     def display_name(self) -> str:

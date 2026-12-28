@@ -165,6 +165,9 @@
                                     <li>On the <strong>Bot</strong> page, press <strong>Reset Token</strong> and copy
                                         the token.<br>You can also set the name and avatar of the bot on this page.
                                     </li>
+                                    <li>Don't want other people adding your bot to their guilds?<br>
+                                        {{ customs.private_bot_steps() }}
+                                    </li>
                                     <li>On the <strong>OAuth2</strong> page, copy the client ID, then reset and copy the
                                         client secret.
                                     </li>
@@ -265,7 +268,21 @@
                     {% if instance.status in (InstanceStatus.SETTING_UP, InstanceStatus.LIVE) %}
                         {% if instance.running_url %}
                             <div class="card-body">
-                                <a href="{{ instance.running_url }}" class="btn btn-primary">Open dashboard</a>
+                                <div class="btn-list">
+                                    <a href="{{ instance.running_url }}" class="btn btn-primary">Open dashboard</a>
+                                    {% if instance.status == InstanceStatus.LIVE %}
+                                        <a href="{{ instance.invite_url }}" target="_blank" rel="noopener"
+                                           class="btn">Invite bot</a>
+                                    {% endif %}
+                                </div>
+                                {% if instance.status == InstanceStatus.LIVE %}
+                                    <p class="text-secondary mt-3 mb-0">
+                                        Don't want other people adding your bot to their guilds? Open its application in
+                                        the <a href="https://discord.com/developers/applications" target="_blank"
+                                               rel="noopener">Discord Developer Portal</a>.
+                                        {{ customs.private_bot_steps() }}
+                                    </p>
+                                {% endif %}
                             </div>
                         {% endif %}
                         <div class="card-footer">

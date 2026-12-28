@@ -122,6 +122,10 @@
                                         {% if instance.is_running %}
                                             <a href="{{ instance.running_url }}" class="btn">Open dashboard</a>
                                         {% endif %}
+                                        {% if status == InstanceStatus.LIVE %}
+                                            <a href="{{ instance.invite_url }}" target="_blank" rel="noopener"
+                                               class="btn">Invite bot</a>
+                                        {% endif %}
                                         <a href="{{ url_for('configure_custom_instance', public_id=instance.public_id) }}"
                                            class="btn {% if status == InstanceStatus.NEEDS_CONFIGURATION %}btn-primary{% endif %}">
                                             {%- if status != InstanceStatus.NEEDS_CONFIGURATION -%}

@@ -468,5 +468,5 @@
   "values.state.cleared": "Cleared",
   "values.state.implemented": "Implemented",
   "values.state.duplicate": "Duplicate",
-  "web.custom_instances.responses.deployed": "Hey!\nYour custom instance **$BOT_NAME** is ready to use.\n\nYou can find its dashboard here: $INSTANCE_URL"
+  "web.custom_instances.responses.deployed": "Hey!\nYour custom instance **$BOT_NAME** is ready to use.\n\n[Invite it to your guild](<$INVITE_URL>) to get started. You can find its dashboard here: $INSTANCE_URL"
 }

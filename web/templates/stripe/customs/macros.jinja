@@ -92,6 +92,12 @@
     <a href="#redirect-help" data-bs-toggle="modal" role="button">How do I set this up?</a>
 {%- endmacro %}
 
+{% macro private_bot_steps() -%}
+    On the <strong>Installation</strong> page, set <strong>Install Link</strong> to <strong>None</strong> and save. Then
+    untick <strong>Public Bot</strong> on the <strong>Bot</strong> page and save. Then only you will be able to invite
+    it.
+{%- endmacro %}
+
 {% macro support_note() -%}
     Need help or have a question? Come talk to us in our
     <a href="https://suggestions.gg/discord">Discord server</a>.
