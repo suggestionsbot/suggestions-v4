@@ -241,7 +241,7 @@ class GuildConfigurationMenus:
                     ephemeral=True,
                 )
             else:
-                has_premium = await guild_config.premium.is_premium_enabled()
+                has_premium = await guild_config.premium_is_enabled()
                 await SuggestionButtons.create_new(
                     guild_config=guild_config,
                     channel_id=message.channel_id,
