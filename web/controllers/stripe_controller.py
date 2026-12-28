@@ -352,7 +352,7 @@ class StripeController(Controller):
             request,
             allow_promo_code,
             redirect_url="stripe_customs_callback",
-            price_sku=constants.STRIPE_PRICE_ID_USERS_MONTHLY,
+            price_sku=constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY,
         )
         redirect_url = checkout_session.url
         assert isinstance(redirect_url, str)
