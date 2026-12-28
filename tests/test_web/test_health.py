@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from bot.constants import VERSION
 from shared.saq.worker import SAQ_QUEUE
 from shared.utils.redis import record_cluster_heartbeat
 from web import endpoints
@@ -27,6 +28,7 @@ async def test_everything_up(healthy, test_client) -> None:
         "redis": "ok",
         "saq": "ok",
         "bot": "ok",
+        "version": VERSION,
     }
 
 
@@ -66,4 +68,13 @@ async def test_redis_down(healthy, monkeypatch, redis_client, test_client) -> No
         "redis": "down",
         "saq": "unknown",
         "bot": "unknown",
+        "version": VERSION,
     }
+
+
+async def test_the_oldest_version_is_given(healthy, redis_client, test_client) -> None:
+    """The bot hasn't been updated yet, though the dashboard has."""
+    await redis_client.set("bot:heartbeat:cluster:2", "4.0")
+    resp = await test_client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json()["version"] == "4.0"
