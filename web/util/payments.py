@@ -442,7 +442,7 @@ async def handle_updated_custom_instance_subscription(event) -> None:
         elif stripe_total < current_total:
             # we need less
             logger.debug(
-                "User decreased guilds on current subscription",
+                "User decreased custom instances on current subscription",
                 extra={"stripe.subscription.id": subscription_id},
             )
             all_ci = (
