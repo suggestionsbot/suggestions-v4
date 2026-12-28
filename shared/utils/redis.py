@@ -1,6 +1,10 @@
+import logging
+
 import orjson
 import hikari
 from datetime import timedelta
+
+logger = logging.getLogger(__name__)
 
 
 async def get_accurate_guild_count() -> int:
@@ -62,3 +66,37 @@ async def get_cached_interaction_id(link_id: str) -> int | None:
 
     data = await REDIS_CLIENT.get(f"interaction_id:{link_id}")
     return int(data) if data else None
+
+
+async def record_cluster_heartbeat(cluster_id: int, total_clusters: int) -> None:
+    from web.constants import REDIS_CLIENT
+
+    await REDIS_CLIENT.set("bot:heartbeat:total_clusters", total_clusters)
+    await REDIS_CLIENT.set(
+        f"bot:heartbeat:cluster:{cluster_id}",
+        1,
+        ex=timedelta(minutes=3),
+    )
+
+
+async def are_all_clusters_up() -> bool:
+    from web.constants import REDIS_CLIENT
+
+    total_clusters = await REDIS_CLIENT.get("bot:heartbeat:total_clusters")
+    if total_clusters is None:
+        return False
+
+    cluster_ids = range(1, int(total_clusters) + 1)
+    heartbeats = await REDIS_CLIENT.mget(
+        [f"bot:heartbeat:cluster:{cluster_id}" for cluster_id in cluster_ids]
+    )
+    missing = [
+        cluster_id
+        for cluster_id, heartbeat in zip(cluster_ids, heartbeats, strict=True)
+        if heartbeat is None
+    ]
+    if missing:
+        logger.error("No recent heartbeat from clusters %s", missing)
+        return False
+
+    return True

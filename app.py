@@ -61,6 +61,7 @@ from web.endpoints import (
     send_update,
     send_update_test,
     send_update_for_real,
+    health,
 )
 from web.exception_handlers import (
     redirect_for_auth,
@@ -362,6 +363,7 @@ if IS_PRODUCTION:
 
 routes = [
     admin,
+    health,
     home,
     favicon,
     send_update,
