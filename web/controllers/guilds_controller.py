@@ -10,7 +10,7 @@ from multidict import MultiMapping
 from litestar.exceptions import NotFoundException
 from litestar.response import Template, Redirect
 
-from bot.constants import ENABLE_FREE_GUILD_PREMIUM
+from bot.constants import ENABLE_FREE_GUILD_PREMIUM, IS_CUSTOM_BOT
 from bot.utils import emojis
 from shared.tables import GuildConfigs, PremiumGuildConfigs
 from shared.utils import configs
@@ -283,8 +283,9 @@ class GuildController(Controller):
     async def generate_guild_invite(self, guild_id: int) -> Redirect:
         # Exists so we can clear to guild cache
         await DISCORD_OAUTH.set_tmp_bot_joining_guild(guild_id)
+        client_id = DISCORD_OAUTH.client_id if IS_CUSTOM_BOT else constants.BOT_USER_ID
         return Redirect(
-            f"{constants.BOT_INVITE_URL}&guild_id={guild_id}",
+            f"{constants.BOT_INVITE_URL}&client_id={client_id}&guild_id={guild_id}",
             status_code=302,
         )
 

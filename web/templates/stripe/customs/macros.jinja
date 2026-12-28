@@ -1,0 +1,106 @@
+{#- Shared by the custom instance pages. health is an InstanceHealth, or none
+    if it isn't running or hasn't been checked lately. -#}
+{% set field_labels = {
+    "bot_token": "Bot token",
+    "oauth_client_id": "OAuth client ID",
+    "oauth_client_secret": "OAuth client secret",
+} %}
+
+{% macro status_colour(instance, health) -%}
+    {%- if instance.status.name == "NEEDS_CONFIGURATION" -%} orange
+    {%- elif instance.status.name == "SETTING_UP" -%} blue
+    {%- elif not instance.is_paid_for -%} secondary
+    {%- elif not health or health.is_healthy -%} green
+    {%- elif health.is_ongoing and health.is_offline -%} red
+    {%- else -%} yellow
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(instance, health) -%}
+    {% set colour = status_colour(instance, health)|trim %}
+    <span class="badge bg-{{ colour }}-lt">
+        {{- {"red": "Offline", "yellow": "Having issues"}.get(colour, instance.status.value) -}}
+    </span>
+{%- endmacro %}
+
+{% macro address(instance) -%}
+    <a href="{{ instance.dashboard_url }}">{{ instance.dashboard_subdomain }}.suggestions.bot</a>
+{%- endmacro %}
+
+{% macro renewal(instance) -%}
+    {% if not instance.is_paid_for %}
+        {% call detail("Expired") %}{{ (instance.ended_at or instance.expires_at)|fmt("date") }}{% endcall %}
+    {% else %}
+        {% call detail("Renews") %}{{ instance.renews_at|fmt("date") }}{% endcall %}
+    {% endif %}
+{%- endmacro %}
+
+{% macro provided_badge(instance, column) -%}
+    {% if column in instance.missing_fields %}
+        <span class="badge bg-orange-lt">Missing</span>
+    {% else %}
+        <span class="badge bg-green-lt">Provided</span>
+    {% endif %}
+{%- endmacro %}
+
+{% macro detail(title) -%}
+    <div class="datagrid-item">
+        <div class="datagrid-title">{{ title }}</div>
+        <div class="datagrid-content text-break">{{ caller() }}</div>
+    </div>
+{%- endmacro %}
+
+{#- Opened by redirect_help_link. Goes at the end of the page, outside other cards. -#}
+{% macro redirect_help_modal(instance) -%}
+    <div class="modal" id="redirect-help" tabindex="-1" aria-labelledby="redirect-help-title"
+         aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="redirect-help-title">Setting up dashboard sign in</h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Discord needs to know your dashboard's address before anyone can sign in to it. Your bot works in
+                        Discord without this.</p>
+                    <ol class="ps-3 space-y-2">
+                        <li>Open the <a href="https://discord.com/developers/applications" target="_blank"
+                                        rel="noopener">Discord Developer Portal</a> and choose your bot's application.
+                        </li>
+                        <li>Go to the <strong>OAuth2</strong> page.</li>
+                        <li>Under <strong>Redirects</strong>, press <strong>Add Redirect</strong>.</li>
+                        <li>
+                            <label for="redirect-help-url">Paste this in exactly as it is:</label>
+                            <input class="form-control mt-1" type="text" id="redirect-help-url" readonly
+                                   value="{{ instance.oauth_callback_url }}">
+                        </li>
+                        <li>Press <strong>Save Changes</strong>.</li>
+                    </ol>
+                    <p class="text-secondary mb-0">If Discord says "Invalid OAuth2 redirect_uri" when someone signs in,
+                        the
+                        address doesn't match or wasn't saved. {{ support_note() }}</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{%- endmacro %}
+
+{% macro redirect_help_link() -%}
+    <a href="#redirect-help" data-bs-toggle="modal" role="button">How do I set this up?</a>
+{%- endmacro %}
+
+{% macro private_bot_steps() -%}
+    On the <strong>Installation</strong> page, set <strong>Install Link</strong> to <strong>None</strong> and save. Then
+    untick <strong>Public Bot</strong> on the <strong>Bot</strong> page and save. Then only you will be able to invite
+    it.
+{%- endmacro %}
+
+{% macro support_note() -%}
+    Need help or have a question? Read
+    <a href="https://docs.suggestions.gg/docs/custom-instances" target="_blank" rel="noopener">our guide</a> or come
+    talk
+    to us in our <a href="https://suggestions.gg/discord">Discord server</a>.
+{%- endmacro %}

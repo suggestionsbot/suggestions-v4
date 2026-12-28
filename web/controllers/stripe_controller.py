@@ -1,6 +1,9 @@
 import html
 
-from bot.constants import ENABLE_FREE_GUILD_PREMIUM, ENABLE_FREE_USER_PREMIUM
+from bot.constants import (
+    ENABLE_FREE_GUILD_PREMIUM,
+    ENABLE_FREE_USER_PREMIUM,
+)
 import commons
 import datetime
 import logging
@@ -323,6 +326,48 @@ class StripeController(Controller):
             {"pricing": price_result},
         )
 
+    @get(
+        "/customs/checkout",
+        name="stripe_custom_instance_checkout",
+        middleware=[EnsureAuth],
+    )
+    async def checkout_custom(self) -> Template:
+        price_result = await stripe.Price.retrieve_async(
+            constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY
+        )
+        return html_template(
+            "stripe/customs/checkout.jinja",
+            {"pricing": price_result},
+        )
+
+    @post("/customs/checkout", middleware=[EnsureAuth])
+    async def create_custom_checkout(
+        self,
+        request: Request[Users, None, State],  # ty:ignore[invalid-type-arguments]
+        allow_promo_code: bool = False,
+        next_route: str | None = None,
+    ) -> Redirect | Template:
+        checkout_session = await self.create_checkout_session(
+            request,
+            allow_promo_code,
+            redirect_url="stripe_customs_callback",
+            price_sku=constants.STRIPE_PRICE_ID_CUSTOMS_MONTHLY,
+        )
+        redirect_url = checkout_session.url
+        assert isinstance(redirect_url, str)
+        response: Redirect = Redirect(redirect_url, status_code=303)
+        if next_route is not None:
+            response.set_cookie(
+                key="next_route",
+                value=html.escape(next_route),
+                httponly=True,
+                secure=constants.IS_PRODUCTION,
+                max_age=int(timedelta(minutes=30).total_seconds()),
+                samesite="lax",
+            )
+
+        return response
+
     async def create_checkout_session(
         self,
         request: Request[Users, None, State],  # ty:ignore[invalid-type-arguments]
@@ -442,3 +487,32 @@ class StripeController(Controller):
             alert(request, "Thanks, I have changed that value.", level="success")
 
         return Redirect(request.url_for("manage_user_tokens"))
+
+    @get("/customs/callback", name="stripe_customs_callback", middleware=[EnsureAuth])
+    async def customers_callback(
+        self, request: Request, checkout_session_id: str
+    ) -> Template | Redirect:
+        checkout_session = await stripe.checkout.Session.retrieve_async(
+            checkout_session_id
+        )
+        subscription = await stripe.Subscription.retrieve_async(
+            checkout_session["subscription"]
+        )
+        await payments.handle_customer_subscription_created(
+            subscription_id=checkout_session["subscription"],
+            customer_id=subscription["customer"],
+        )
+        alert(
+            request,
+            "Purchase successful! Please fill out the required information to continue provissioning your instance.",
+            level="success",
+        )
+        if "next_route" in request.cookies:
+            next_route = AuthController.validate_next_route(
+                next_route=request.cookies["next_route"]
+            )
+            response: Redirect = Redirect(next_route)
+            response.delete_cookie("next_route")
+            return response
+
+        return html_template("stripe/customs/thanks.jinja")

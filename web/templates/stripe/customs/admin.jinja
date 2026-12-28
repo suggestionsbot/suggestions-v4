@@ -1,0 +1,197 @@
+{% extends "base.jinja" %}
+{% import "stripe/customs/macros.jinja" as customs %}
+{% block title %}Custom Instances Admin | Suggestions{% endblock %}
+
+{% macro action(route, instance, label, class="") %}
+    <form method="POST" action="{{ url_for(route, public_id=instance.public_id) }}">
+        {{ csrf_input | safe }}
+        <button type="submit" class="btn btn-sm {{ class }}">{{ label }}</button>
+    </form>
+{% endmacro %}
+
+{#- Each part of an instance, or why we couldn't ask. -#}
+{% macro health_row(state) %}
+    {% if state and state.unreachable_reason %}
+        <div class="text-danger text-break">Can't reach /health, {{ state.unreachable_reason }}</div>
+    {% elif state %}
+        <div class="badges-list mt-1">
+            {% if not state.predates_health %}
+                {% for service in services %}
+                    {% set is_up = service not in state.problems %}
+                    <span class="badge bg-{{ 'green' if is_up else 'red' }}-lt">
+                        {{- service }} {{ "ok" if is_up else "down" -}}
+                    </span>
+                {% endfor %}
+            {% endif %}
+            {% if state.is_outdated %}
+                <span class="badge bg-orange-lt">
+                    {{- state.version or "unknown version" }}, needs updating to {{ latest_version -}}
+                </span>
+            {% else %}
+                <span class="badge bg-secondary-lt">{{ state.version }}</span>
+            {% endif %}
+        </div>
+    {% else %}
+        <div class="text-secondary">Health not checked yet</div>
+    {% endif %}
+{% endmacro %}
+
+{% macro instance_item(instance) %}
+    {% set owner = owners.get(instance.user, {}) %}
+    {% set status = instance.status %}
+    <div class="list-group-item">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-4">
+                <div class="fw-medium text-break">
+                    {{ instance.display_name }} {{ customs.status_badge(instance, health.get(instance.id)) }}
+                </div>
+                <div class="text-secondary text-break">
+                    {{ customs.address(instance) }}
+                </div>
+                {% if instance.running_url and instance.deployed_subdomain != instance.dashboard_subdomain %}
+                    <div class="text-secondary text-break">
+                        Still running at
+                        <a href="{{ instance.running_url }}">{{ instance.deployed_subdomain }}.suggestions.bot</a>
+                    </div>
+                {% endif %}
+                {% if instance.id in health %}{{ health_row(health[instance.id]) }}{% endif %}
+            </div>
+            <div class="col-md-3">
+                <div class="text-break">{{ owner.name or owner.username or "Unknown user" }}</div>
+                <div class="text-secondary text-break">{{ owner.discord_id or "No Discord ID" }}</div>
+            </div>
+            <div class="col-md-2 text-secondary">
+                {% if status == InstanceStatus.ENDED %}
+                    Ended {{ instance.ended_at|fmt("date") }}
+                {% elif status == InstanceStatus.EXPIRED %}
+                    Unpaid since {{ instance.expires_at|fmt("date") }}
+                {% elif status == InstanceStatus.SETTING_UP %}
+                    Submitted {{ instance.submitted_at|fmt("date") }}
+                {% elif status == InstanceStatus.NEEDS_CONFIGURATION %}
+                    {{ 3 - instance.missing_fields|length + instance.has_saved_subdomain|int }} of 4 provided
+                {% else %}
+                    Renews {{ instance.renews_at|fmt("date") }}
+                {% endif %}
+            </div>
+            <div class="col-md-3">
+                <div class="btn-list justify-content-md-end">
+                    {% if instance.running_url %}
+                        <a href="{{ instance.running_url }}" class="btn btn-sm">Dashboard</a>
+                    {% endif %}
+                    {% if instance.submitted_at and instance.guild_ids_to_export and status != InstanceStatus.ENDED %}
+                        <a href="{{ url_for('admin_export_guild_settings', public_id=instance.public_id) }}"
+                           class="btn btn-sm">Export settings ({{ instance.guild_ids_to_export|length }})</a>
+                    {% endif %}
+                    {% if instance.running_url and status == InstanceStatus.EXPIRED %}
+                        {{ action("admin_take_down_custom_instance", instance, "Mark taken down", "btn-danger") }}
+                    {% endif %}
+                    {% if status == InstanceStatus.SETTING_UP %}
+                        {{ action("admin_deploy_custom_instance", instance, "Mark deployed", "btn-primary") }}
+                    {% endif %}
+                    {% if instance.submitted_at and status != InstanceStatus.ENDED %}
+                        {{ action("admin_reopen_custom_instance", instance, "Reopen") }}
+                    {% endif %}
+                    {% if status == InstanceStatus.ENDED %}
+                        <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal"
+                                data-bs-target="#remove-{{ instance.public_id }}">Remove
+                        </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% if instance.submitted_at and status != InstanceStatus.ENDED %}
+            <details class="mt-2">
+                <summary>Encrypted details</summary>
+                <label class="form-hint" for="secrets-{{ instance.public_id }}">
+                    Copy all of this into custom_instance_secrets.py decrypt
+                </label>
+                <textarea class="form-control font-monospace" id="secrets-{{ instance.public_id }}" rows="4"
+                          readonly>{{ build_secrets_block(instance) }}</textarea>
+            </details>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% block content %}
+    <div class="page">
+        <div class="container-xl py-4">
+            <div class="page-header d-print-none mt-0 mb-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col">
+                        <h2 class="page-title">Custom Instances</h2>
+                    </div>
+                    <div class="col-md-6">
+                        <form method="GET" role="search">
+                            <div class="input-group">
+                                <input class="form-control" type="search" name="q" value="{{ search }}" maxlength="100"
+                                       aria-label="Search custom instances"
+                                       placeholder="Bot name, address, user or Discord ID">
+                                <button type="submit" class="btn btn-primary">Search</button>
+                                {% if search %}
+                                    <a class="btn" href="{{ url_for('admin_custom_instances') }}">Clear</a>
+                                {% endif %}
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% include 'alerts.jinja' %}
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h3 class="card-title">Waiting on you <span class="badge bg-blue-lt">{{ waiting|length }}</span></h3>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for instance in waiting %}
+                        {{ instance_item(instance) }}
+                    {% else %}
+                        <div class="list-group-item text-secondary">
+                            Nothing to deploy, update or take down{% if search %} matches this search{% endif %}.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Everything else</h3>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for instance in settled %}
+                        {{ instance_item(instance) }}
+                    {% else %}
+                        <div class="list-group-item text-secondary">
+                            No other instances{% if search %} match this search{% endif %}.
+                        </div>
+                    {% endfor %}
+                </div>
+                {% if settled|length == settled_limit %}
+                    <div class="card-footer text-secondary">
+                        Showing the newest {{ settled_limit }}. Search to find older ones.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% for instance in waiting if instance.status == InstanceStatus.ENDED %}
+        <div class="modal modal-blur fade" id="remove-{{ instance.public_id }}" tabindex="-1"
+             aria-labelledby="remove-{{ instance.public_id }}-title" aria-hidden="true">
+            <div class="modal-dialog modal-sm modal-dialog-centered">
+                <form class="modal-content" method="POST"
+                      action="{{ url_for('admin_remove_custom_instance', public_id=instance.public_id) }}">
+                    {{ csrf_input | safe }}
+                    <div class="modal-status bg-danger"></div>
+                    <div class="modal-body text-center py-4">
+                        <h3 id="remove-{{ instance.public_id }}-title">Remove {{ instance.display_name }}?</h3>
+                        <div class="text-secondary">
+                            Take the instance down first. This deletes its record and stored details, and can't be
+                            undone.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn me-auto" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Remove</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {% endfor %}
+{% endblock content %}

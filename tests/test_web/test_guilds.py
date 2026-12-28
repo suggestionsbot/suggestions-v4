@@ -13,12 +13,13 @@ import pytest
 from litestar import Litestar
 from litestar.testing import AsyncTestClient
 
+from bot import constants as bot_constants
 from shared.tables import GuildConfigs
 from shared.utils import configs
 from tests.conftest import BaseGiven, BaseWhen
 from tests.test_web.browser_forms import FormData, browser_forms, replace
 from tests.test_web.test_guild_settings import form_for
-from web import guild_home
+from web import constants, guild_home
 from web.controllers import guilds_controller
 from web.controllers.guilds_controller import POPUPS
 
@@ -805,3 +806,50 @@ async def test_guilds_page_shows_all_or_only_shared_guilds(
 
     unknown = await test_client.get("/guilds?guilds=everything", cookies={"id": cookie})
     assert unknown.status_code == 400  # noqa: PLR2004
+
+
+@pytest.mark.usefixtures("patch_saq")
+@pytest.mark.parametrize("is_custom_bot", [True, False])
+async def test_invite_is_for_the_bot_this_dashboard_belongs_to(
+    test_client: AsyncTestClient[Litestar],
+    patch_discord_get: AsyncMock,
+    redis_client: aioredis.Redis,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    is_custom_bot: bool,
+) -> None:
+    monkeypatch.setattr(guilds_controller, "IS_CUSTOM_BOT", is_custom_bot)
+    monkeypatch.setattr(guilds_controller.DISCORD_OAUTH, "client_id", "4242")
+    cookie = signed_in(
+        redis_client,
+        patch_discord_get,
+        permissions=MANAGER_PERMISSIONS,
+        email="manager@suggestions.gg",
+    )
+    resp = await test_client.get(
+        f"/guilds/{GUILD_ID}/generate_invite",
+        cookies={"id": cookie},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302  # noqa: PLR2004
+    invite = httpx.URL(resp.headers["location"])
+    assert invite.host == "discord.com"
+    assert invite.params["client_id"] == (
+        "4242" if is_custom_bot else str(constants.BOT_USER_ID)
+    )
+    assert invite.params["guild_id"] == str(GUILD_ID)
+    assert invite.params["scope"] == "bot applications.commands"
+
+
+@pytest.mark.usefixtures("patch_saq")
+@pytest.mark.parametrize("is_custom_bot", [True, False])
+async def test_home_page_only_invites_the_main_bot_on_its_own_dashboard(
+    test_client: AsyncTestClient[Litestar],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    is_custom_bot: bool,
+) -> None:
+    monkeypatch.setattr(bot_constants, "IS_CUSTOM_BOT", is_custom_bot)
+    resp = await test_client.get("/")
+    assert resp.status_code == 200  # noqa: PLR2004
+    assert ("Invite" in resp.text) is not is_custom_bot

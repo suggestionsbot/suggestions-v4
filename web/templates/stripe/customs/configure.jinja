@@ -1,0 +1,332 @@
+{% extends "base.jinja" %}
+{% import "stripe/customs/macros.jinja" as customs %}
+{% block title %}{{ instance.display_name }} | Suggestions{% endblock %}
+
+{#- One of the encrypted values. It can't be shown again, so only say if we have it. -#}
+{% macro secret_field(column, hint, type="password") %}
+    <div class="mb-3">
+        <label class="form-label" for="{{ column }}">
+            {{ customs.field_labels[column] }} {{ customs.provided_badge(instance, column) }}
+        </label>
+        <input class="form-control{% if column in errors %} is-invalid{% endif %}" type="{{ type }}"
+               id="{{ column }}" name="{{ column }}"
+               autocomplete="{{ 'new-password' if type == 'password' else 'off' }}"
+               maxlength="200" aria-describedby="{{ column }}-hint"
+               placeholder="{% if column not in instance.missing_fields %}Leave blank to keep the saved value{% endif %}">
+        {% if column in errors %}
+            <div class="invalid-feedback">{{ errors[column] }}</div>
+        {% endif %}
+        <div class="form-hint" id="{{ column }}-hint">{{ hint }}</div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+    {% set state = health.get(instance.id) %}
+    {% set editable = instance.status == InstanceStatus.NEEDS_CONFIGURATION %}
+    <div class="page">
+        <div class="container-xl py-4">
+            <div class="page-header d-print-none mt-0 mb-3">
+                <div class="page-pretitle">
+                    <a href="{{ url_for('manage_custom_instances') }}">Your Custom Instances</a>
+                </div>
+                <h2 class="page-title text-break">
+                    {{ instance.display_name }}
+                    <span class="ms-2">{{ customs.status_badge(instance, state) }}</span>
+                </h2>
+            </div>
+            {% include 'alerts.jinja' %}
+            {% if editable %}
+                {% if instance.running_url %}
+                    <div class="alert alert-info" role="alert">
+                        Your instance keeps running with its current details until you submit your changes and we
+                        have deployed them. <a href="{{ instance.running_url }}" class="alert-link">Open dashboard</a>
+                    </div>
+                {% endif %}
+                <div class="row row-cards">
+                    <div class="col-lg-7">
+                        <form class="card mb-3" method="POST" autocomplete="off" novalidate
+                              action="{{ url_for('configure_custom_instance', public_id=instance.public_id) }}">
+                            {{ csrf_input | safe }}
+                            <div class="card-header">
+                                <div>
+                                    <h3 class="card-title">1. Dashboard address</h3>
+                                    <p class="card-subtitle">Save this before setting up your Discord application.</p>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <label class="form-label" for="dashboard_subdomain">Where your dashboard will
+                                    live</label>
+                                <div class="input-group{% if 'dashboard_subdomain' in errors %} has-validation{% endif %}">
+                                    <input class="form-control{% if 'dashboard_subdomain' in errors %} is-invalid{% endif %}"
+                                           type="text" id="dashboard_subdomain" name="dashboard_subdomain"
+                                           value="{{ typed_subdomain }}" maxlength="32" autocapitalize="none"
+                                           spellcheck="false" aria-describedby="dashboard_subdomain-hint">
+                                    <span class="input-group-text">.suggestions.bot</span>
+                                    {% if 'dashboard_subdomain' in errors %}
+                                        <div class="invalid-feedback">{{ errors['dashboard_subdomain'] }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="form-hint" id="dashboard_subdomain-hint">
+                                    We recommend your community's name followed by -dashboard, such as
+                                    <strong>acme-dashboard</strong>.
+                                    {% if not instance.has_saved_subdomain %}
+                                        You can also save the one we made up for you.
+                                    {% endif %}
+                                </div>
+                                {% if not instance.has_saved_subdomain %}
+                                    <div class="alert alert-info mt-3 mb-0" role="note">
+                                        Once you have saved your dashboard address, we'll give you the link to set as
+                                        the OAuth redirect in Discord.
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="card-footer text-end">
+                                <button type="submit"
+                                        class="btn {% if not instance.has_saved_subdomain %}btn-primary{% endif %}">
+                                    Save address
+                                </button>
+                            </div>
+                        </form>
+                        <form class="card" method="POST" autocomplete="off" novalidate
+                              action="{{ url_for('configure_custom_instance', public_id=instance.public_id) }}">
+                            {{ csrf_input | safe }}
+                            <div class="card-header">
+                                <div>
+                                    <h3 class="card-title">2. Discord application</h3>
+                                    <p class="card-subtitle">You can save what you have and finish the rest later.</p>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                {{ secret_field("bot_token", "We check this with Discord when you save.") }}
+                                {{ secret_field("oauth_client_id", "Lets people sign in to your dashboard.", type="text") }}
+                                {{ secret_field("oauth_client_secret", "Not the same as your bot token.") }}
+                                <p class="text-secondary mb-0">
+                                    The token, client ID and client secret are encrypted as soon as you save. The only
+                                    person who can then decrypt that content is Ethan, and it has to be on his computer
+                                    when he deploys your instance.
+                                </p>
+                            </div>
+                            <div class="card-footer text-end">
+                                <button type="submit" class="btn btn-primary">Save details</button>
+                            </div>
+                        </form>
+                        <form class="card mt-3" method="POST"
+                              action="{{ url_for('save_custom_instance_guilds', public_id=instance.public_id) }}">
+                            {{ csrf_input | safe }}
+                            <div class="card-header">
+                                <div>
+                                    <h3 class="card-title">3. Bring your settings over</h3>
+                                    <p class="card-subtitle">
+                                        Optional. Choose which guilds should start with the settings they have now.
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                {% if guilds is none %}
+                                    <p class="mb-0">Discord didn't respond, so we can't list your guilds right now.
+                                        Reload
+                                        the page to try again.</p>
+                                {% elif not guilds %}
+                                    <p class="mb-0">You don't manage any guilds that use Suggestions.</p>
+                                {% else %}
+                                    {% for guild_id, name in guilds.items() %}
+                                        <label class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="guilds"
+                                                   value="{{ guild_id }}"
+                                                   {% if guild_id in instance.guild_ids_to_export %}checked{% endif %}>
+                                            <span class="form-check-label text-break">{{ name }}</span>
+                                        </label>
+                                    {% endfor %}
+                                    <div class="form-hint">
+                                        This copies settings such as channels, prefixes and blocked users. Existing
+                                        suggestions and votes stay with the main bot.
+                                    </div>
+                                {% endif %}
+                            </div>
+                            {% if guilds %}
+                                <div class="card-footer text-end">
+                                    <button type="submit" class="btn">Save guilds</button>
+                                </div>
+                            {% endif %}
+                        </form>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="card mb-3">
+                            <div class="card-header">
+                                <h3 class="card-title">Where to find these</h3>
+                            </div>
+                            <div class="card-body">
+                                <ol class="ps-3 mb-0 space-y-2">
+                                    <li>Open the <a href="https://discord.com/developers/applications" target="_blank"
+                                                    rel="noopener">Discord Developer Portal</a> and create an
+                                        application with the name you want your bot to have via the <strong>New
+                                            Application</strong> button.
+                                    </li>
+                                    <li>On the <strong>Bot</strong> page, press <strong>Reset Token</strong> and copy
+                                        the token.<br>You can also set the name and avatar of the bot on this page.
+                                    </li>
+                                    <li>Don't want other people adding your bot to their guilds?<br>
+                                        {{ customs.private_bot_steps() }}
+                                    </li>
+                                    <li>On the <strong>OAuth2</strong> page, copy the client ID, then reset and copy the
+                                        client secret.
+                                    </li>
+                                    {% if instance.has_saved_subdomain %}
+                                        <li>
+                                            <label for="redirect-url">On the same page, add this as a redirect:</label>
+                                            <input class="form-control mt-1" type="text" id="redirect-url" readonly
+                                                   value="{{ instance.oauth_callback_url }}">
+                                            <span class="form-hint">
+                                                If you change your dashboard address, change this in Discord too.
+                                                {{ customs.redirect_help_link() }}
+                                            </span>
+                                        </li>
+                                    {% else %}
+                                        <li>
+                                            Save your dashboard address on this page. We'll then show you the redirect
+                                            to
+                                            add in Discord.
+                                        </li>
+                                    {% endif %}
+                                </ol>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">Submit</h3>
+                            </div>
+                            <div class="card-body">
+                                <p>Submitting sends these details to us. We will then deploy your instance as soon as we
+                                    can,
+                                    then you will receive a message on Discord from the Suggestions bot when it's
+                                    ready.</p>
+                                <p>You can change anything on this page until you submit. After that it's locked, and
+                                    you'll need to <a href="https://suggestions.gg/discord">contact support</a> to
+                                    change it.</p>
+                                {% if not instance.can_be_submitted %}
+                                    <p>You can submit once these are saved:</p>
+                                    <ul class="mb-0">
+                                        {% if not instance.has_saved_subdomain %}
+                                            <li>Dashboard address</li>{% endif %}
+                                        {% for column in instance.missing_fields %}
+                                            <li>{{ customs.field_labels[column] }}</li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <p>Save any changes before you submit.</p>
+                                    <button type="button" class="btn btn-primary w-100" data-bs-toggle="modal"
+                                            data-bs-target="#confirm-submit">Submit for setup
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="card">
+                    <div class="card-body">
+                        {% if instance.status == InstanceStatus.SETTING_UP %}
+                            <p>We have everything we need. This can take a day or two, and we'll message you on Discord
+                                when it's ready.</p>
+                        {% elif instance.status == InstanceStatus.EXPIRED and not instance.has_been_submitted %}
+                            <p>We haven't received a payment for this instance. If you have only just bought it, give it
+                                a minute and reload this page. Otherwise, check your billing in the
+                                <a href="{{ url_for('stripe_customer_portal') }}">Stripe customer portal</a>.</p>
+                        {% elif instance.status != InstanceStatus.LIVE %}
+                            <p>The subscription for this instance is no longer active. You can check your billing in the
+                                <a href="{{ url_for('stripe_customer_portal') }}">Stripe customer portal</a>.</p>
+                        {% endif %}
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                {% call customs.detail("Dashboard address") %}
+                                    {{ customs.address(instance) }}{% endcall %}
+                            </div>
+                            <div class="col-md-6">
+                                {% call customs.detail("Bot ID") %}{{ instance.bot_id or "Not provided" }}{% endcall %}
+                            </div>
+                            <div class="col-12">
+                                {% call customs.detail("OAuth redirect") %}
+                                    {{ instance.oauth_callback_url }}
+                                    <div>{{ customs.redirect_help_link() }}</div>
+                                {% endcall %}
+                            </div>
+                            {% if instance.is_running %}
+                                <div class="col-12">
+                                    {% call customs.detail("Version") %}
+                                        {{- (state and state.version) or "Not known yet" -}}
+                                    {% endcall %}
+                                </div>
+                            {% endif %}
+                            <div class="col-6">
+                                {% call customs.detail("Purchased") %}{{ instance.created_at|fmt("date") }}{% endcall %}
+                            </div>
+                            <div class="col-6">
+                                {{ customs.renewal(instance) }}
+                            </div>
+                        </div>
+                    </div>
+                    {% if instance.status in (InstanceStatus.SETTING_UP, InstanceStatus.LIVE) %}
+                        {% if instance.running_url %}
+                            <div class="card-body">
+                                <div class="btn-list">
+                                    <a href="{{ instance.running_url }}" class="btn btn-primary">Open dashboard</a>
+                                    {% if instance.status == InstanceStatus.LIVE %}
+                                        <a href="{{ instance.invite_url }}" target="_blank" rel="noopener"
+                                           class="btn">Invite bot</a>
+                                    {% endif %}
+                                </div>
+                                {% if instance.status == InstanceStatus.LIVE %}
+                                    <p class="text-secondary mt-3 mb-0">
+                                        Don't want other people adding your bot to their guilds? Open its application in
+                                        the <a href="https://discord.com/developers/applications" target="_blank"
+                                               rel="noopener">Discord Developer Portal</a>.
+                                        {{ customs.private_bot_steps() }}
+                                    </p>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                        <div class="card-footer">
+                            Need to change something? Ask us in our
+                            <a href="https://suggestions.gg/discord">Discord server</a> and we'll reopen this page for
+                            you. Please don't send us your token there.
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+            <p class="text-secondary text-center mt-3 mb-0">{{ customs.support_note() }}</p>
+        </div>
+    </div>
+    {% if instance.has_saved_subdomain or not editable %}
+        {{ customs.redirect_help_modal(instance) }}
+    {% endif %}
+    {% if editable and instance.can_be_submitted %}
+        <div class="modal" id="confirm-submit" tabindex="-1" aria-labelledby="confirm-submit-title"
+             aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content" method="POST"
+                      action="{{ url_for('submit_custom_instance', public_id=instance.public_id) }}">
+                    {{ csrf_input | safe }}
+                    <div class="modal-header">
+                        <h3 class="modal-title" id="confirm-submit-title">Submit this instance?</h3>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="datagrid mb-3">
+                            {% call customs.detail("Bot") %}{{ instance.display_name }}{% endcall %}
+                            {% call customs.detail("Dashboard address") %}
+                                {{ instance.dashboard_subdomain }}.suggestions.bot{% endcall %}
+                            {% call customs.detail("Guild settings to copy") %}
+                                {{ instance.guild_ids_to_export|length or "None" }}{% endcall %}
+                        </div>
+                        <p class="mb-0">After this you'll need to contact us to change anything, including the dashboard
+                            address. Check you have added the redirect in Discord too.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Submit</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+{% endblock content %}

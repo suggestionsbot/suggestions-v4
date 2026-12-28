@@ -25,6 +25,10 @@ class DebugController(Controller):
         )
         return html_template("stripe/thanks.jinja")
 
+    @get(path="/stripe/customs/thanks", name="debug_stripe_custom_thanks")
+    async def debug_custom_stripe_thanks(self, request: Request) -> Template:
+        return html_template("stripe/customs/thanks.jinja")
+
     @get(path="/stripe/users/thanks", name="debug_stripe_user_thanks")
     async def debug_stripe_user_thanks(self, request: Request) -> Template:
         return html_template("stripe/users/thanks.jinja")

@@ -24,6 +24,7 @@ from web.tables import (
     Alerts,
     GuildTokens,
     UserTokens,
+    CustomInstances,
 )
 
 
@@ -109,6 +110,20 @@ def configure_piccolo_admin():
             GuildTokens.used_for_guild,
             GuildTokens.created_at,
             GuildTokens.expires_at,
+        ],
+    )
+    custom_instance_tc = TableConfig(
+        CustomInstances,
+        menu_group="Stripe",
+        order_by=[
+            OrderBy(CustomInstances.id, ascending=False),
+        ],
+        visible_columns=[
+            CustomInstances.id,
+            CustomInstances.user,
+            CustomInstances.created_at,
+            CustomInstances.expires_at,
+            CustomInstances.dashboard_subdomain,
         ],
     )
     user_tokens_tc = TableConfig(
@@ -227,6 +242,7 @@ def configure_piccolo_admin():
             puc_tc,
             aggregate_invoke_tc,
             user_tokens_tc,
+            custom_instance_tc,
         ],
         production=constants.IS_PRODUCTION,
         allowed_hosts=[constants.SERVING_DOMAIN],

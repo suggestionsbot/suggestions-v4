@@ -1,6 +1,12 @@
+import logging
+
 import orjson
 import hikari
 from datetime import timedelta
+
+from shared.utils.versions import parse_version
+
+logger = logging.getLogger(__name__)
 
 
 async def get_accurate_guild_count() -> int:
@@ -62,3 +68,50 @@ async def get_cached_interaction_id(link_id: str) -> int | None:
 
     data = await REDIS_CLIENT.get(f"interaction_id:{link_id}")
     return int(data) if data else None
+
+
+async def record_cluster_heartbeat(cluster_id: int, total_clusters: int) -> None:
+    from bot.constants import VERSION
+    from web.constants import REDIS_CLIENT
+
+    await REDIS_CLIENT.set("bot:heartbeat:total_clusters", total_clusters)
+    await REDIS_CLIENT.set(
+        f"bot:heartbeat:cluster:{cluster_id}",
+        VERSION,
+        ex=timedelta(minutes=3),
+    )
+
+
+async def fetch_cluster_versions() -> dict[int, str | None]:
+    """The version each cluster is running, or None for any that has gone quiet."""
+    from web.constants import REDIS_CLIENT
+
+    total_clusters = await REDIS_CLIENT.get("bot:heartbeat:total_clusters")
+    if total_clusters is None:
+        return {}
+
+    cluster_ids = range(1, int(total_clusters) + 1)
+    heartbeats = await REDIS_CLIENT.mget(
+        [f"bot:heartbeat:cluster:{cluster_id}" for cluster_id in cluster_ids]
+    )
+    return {
+        cluster_id: heartbeat and heartbeat.decode()
+        for cluster_id, heartbeat in zip(cluster_ids, heartbeats, strict=True)
+    }
+
+
+async def are_all_clusters_up() -> bool:
+    versions = await fetch_cluster_versions()
+    missing = [cluster_id for cluster_id, version in versions.items() if version is None]
+    if missing:
+        logger.error("No recent heartbeat from clusters %s", missing)
+
+    return bool(versions) and not missing
+
+
+async def fetch_oldest_version() -> str:
+    """The oldest version running, as the bot and dashboard can be updated separately."""
+    from bot.constants import VERSION
+
+    versions = (await fetch_cluster_versions()).values()
+    return min([VERSION, *filter(None, versions)], key=parse_version)

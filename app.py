@@ -40,12 +40,16 @@ from shared.saq import user_notifications as suggestions_user_notifications_work
 from shared.saq import error_propagation as error_propagation_worker
 from shared.saq import aggregate_command_invokes as aggregate_command_invokes_worker
 from shared.saq import update_channel as update_channel_worker
+from shared.saq import custom_instances as custom_instances_worker
 from web.admin_portal import configure_piccolo_admin
 from web.constants import IS_PRODUCTION
+from web.custom_instances import ensure_public_key_is_set
 from web.controllers import (
     AuthController,
+    CustomInstanceController,
     DebugController,
     GuildController,
+    GuildSettingsImportController,
     StripeController,
     ErrorController,
     StatsController,
@@ -54,13 +58,14 @@ from web.controllers import (
     OAuthController,
 )
 from web.discord_markdown import render as render_markdown
-from web.controllers.api import APIAlertController, APIAuthTokenController
+from web.controllers.api import APIAuthTokenController
 from web.endpoints import (
     favicon,
     home,
     send_update,
     send_update_test,
     send_update_for_real,
+    health,
 )
 from web.exception_handlers import (
     redirect_for_auth,
@@ -92,6 +97,12 @@ async def admin(scope: "Scope", receive: "Receive", send: "Send") -> None:
         raise RedirectForAuth("/admin/")
 
     await configure_piccolo_admin()(scope, receive, send)
+
+
+async def ensure_custom_instances_can_be_sold() -> None:
+    if "PYTEST_CURRENT_TEST" not in os.environ and constants.SERVICE_ROLE == "dashboard":
+        # Only the dashboard saves customers' details, so SAQ can run without it
+        ensure_public_key_is_set()
 
 
 async def configure_rest_client_start():
@@ -230,6 +241,7 @@ saq = SAQPlugin(
                     suggestions_user_notifications_worker.queued_suggestion_resolved_notifications,
                     error_propagation_worker.notify_guild_of_missing_suggestion_permissions,
                     aggregate_command_invokes_worker.compute_aggregate_command_invokes,
+                    custom_instances_worker.check_custom_instance_health,
                 ],
                 # https://crontab.guru
                 scheduled_tasks=[
@@ -263,6 +275,12 @@ saq = SAQPlugin(
                     CronJob(
                         suggestions_worker.populate_sid_autocomplete,
                         cron="0 */6 * * *",  # Every six hours
+                        timeout=saq_worker.SAQ_TIMEOUT,
+                        retries=1,
+                    ),
+                    CronJob(
+                        custom_instances_worker.check_custom_instance_health,
+                        cron="*/5 * * * *",  # Every five minutes
                         timeout=saq_worker.SAQ_TIMEOUT,
                         retries=1,
                     ),
@@ -362,23 +380,27 @@ if IS_PRODUCTION:
 
 routes = [
     admin,
+    health,
     home,
     favicon,
     send_update,
     send_update_test,
     send_update_for_real,
     AuthController,
-    APIAlertController,
     APIAuthTokenController,
     OAuthController,
     GuildController,
     StripeController,
+    CustomInstanceController,
     ErrorController,
     StatsController,
     SuggestionController,
 ]
 if (not IS_CUSTOM_BOT and constants.IS_PRODUCTION) or not constants.IS_PRODUCTION:
     routes.append(GiftController)  # ty:ignore[invalid-argument-type]
+
+if IS_CUSTOM_BOT or not constants.IS_PRODUCTION:
+    routes.append(GuildSettingsImportController)  # ty:ignore[invalid-argument-type]
 
 if not constants.IS_PRODUCTION:
     routes.append(DebugController)  # ty:ignore[invalid-argument-type]
@@ -396,7 +418,11 @@ app = Litestar(
     static_files_config=[
         StaticFilesConfig(directories=["web/static"], path="/static/"),
     ],
-    on_startup=[open_database_connection_pool, configure_rest_client_start],
+    on_startup=[
+        open_database_connection_pool,
+        configure_rest_client_start,
+        ensure_custom_instances_can_be_sold,
+    ],
     on_shutdown=[close_database_connection_pool, configure_rest_client_close],
     debug=not IS_PRODUCTION,
     openapi_config=OpenAPIConfig(

@@ -1,0 +1,33 @@
+{% extends 'base.jinja' %}
+{% block title %}Purchase Custom Instance | Suggestions{% endblock %}
+{% block content %}
+    <div class="page page-center">
+        <div class="container container-tight py-4">
+            {% include 'alerts.jinja' %}
+            <form class="card card-md" method="POST" autocomplete="off" novalidate>
+                {{ csrf_input | safe }}
+                <div class="card-body">
+                    <h2 class="card-title text-center mb-4">Purchase A Custom Instance</h2>
+                    <div>
+                        <p>Purchase a custom instance and get custom names, avatars as well as every premium
+                            feature!</p>
+                        <p>We are currently running an early adopter discount! Your first 3 months are 50% off on us
+                            ❤️</p>
+                        <p>Want to know what's involved with custom instances first before you buy? Read
+                            <a href="https://docs.suggestions.gg/docs/custom-instances" target="_blank" rel="noopener">our
+                                guide</a>.</p>
+                    </div>
+                    <div class="form-footer">
+                        <small>You will be redirected to Stripe to view pricing and complete your purchase.<br>Please
+                            note
+                            that you will be required to provide information for us to configure a custom instance. Once
+                            this information has been provided, it may take a day or two in order to fully
+                            provision.</small>
+                        {% include 'stripe/terms.jinja' %}
+                        <button type="submit" class="btn btn-indigo w-100">Checkout</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
