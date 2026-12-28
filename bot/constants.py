@@ -151,6 +151,12 @@ ENABLE_CUSTOM_NAME_AND_AVATARS: bool = commons.value_to_bool(
 )
 IS_CUSTOM_BOT: bool = commons.value_to_bool(os.environ.get("IS_CUSTOM_BOT", "0"))
 
+if IS_CUSTOM_BOT:
+    # Emojis uploaded for the main bot can't be used by other bots
+    DEFAULT_UP_VOTE = hikari.UnicodeEmoji("👍")
+    DEFAULT_DOWN_VOTE = hikari.UnicodeEmoji("👎")
+    DEFAULT_NEUTRAL_VOTE = hikari.UnicodeEmoji("🤷")
+
 
 class ErrorCode(IntEnum):
     SUGGESTION_MESSAGE_DELETED = 1
