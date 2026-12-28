@@ -1,91 +1,145 @@
 {% extends "base.jinja" %}
+{% import "stripe/customs/macros.jinja" as customs %}
 {% block title %}Manage Custom Instances | Suggestions{% endblock %}
 {% block content %}
+    {% set to_configure = instances|selectattr("status", "equalto", InstanceStatus.NEEDS_CONFIGURATION)|list %}
     <div class="page">
-        <div class="container py-4">
-            <div class="page-header d-print-none">
-                <div class="container-xl">
-                    <div class="row g-2 align-items-center">
-                        <div class="col">
-                            <h2 class="page-title">
-                                Manage your Custom Instances
-                            </h2><br>
-                        </div>
+        <div class="container-xl py-4">
+            <div class="page-header d-print-none mt-0 mb-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col">
+                        <h2 class="page-title">Your Custom Instances</h2>
                     </div>
+                    {% if instances and not is_custom_bot %}
+                        <div class="col-auto">
+                            <a href="{{ url_for('stripe_custom_instance_checkout') }}" class="btn">
+                                Get another instance
+                            </a>
+                        </div>
+                    {% endif %}
                 </div>
             </div>
             {% include 'alerts.jinja' %}
-            <div class="card card-md">
-                <div class="card-body">
-                    {% if is_custom_bot %}
-                        <p>This instance already is a custom instance. You can manage it at <a
+            {% if is_custom_bot %}
+                <div class="card card-md">
+                    <div class="card-body">
+                        <p class="mb-0">This is already a custom instance. You can manage it at <a
                                 href="https://dashboard.suggestions.gg/stripe/custom_instances">our dashboard</a>.</p>
-                    {% else %}
-                        <p>Manage how your current guild tokens are used here.</p>
-                        <table class="table table-vcenter card-table">
-                            <thead>
-                            <tr>
-                                <th>Purchased At</th>
-                                <th>Expires</th>
-                                <th class="w-50">Assigned Guild</th>
-                                <th class="w-1"> Assign Premium</th>
-                                <th class="w-1"> Remove Assigned</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            {% for token in tokens %}
-                                <tr>
-                                    <td>{{ token.created_at|fmt('date') }}</td>
-                                    <td>{{ token.expires_at|fmt('date') }}</td>
-                                    <td class="text-secondary">{% if token.used_for_guild %}<a
-                                            href="{{ token.guild_view_url }}">{{ guild_names[token.used_for_guild] }}</a>
-                                    {% endif %}
-                                    </td>
-                                    <td>
-                                        <button type="button" class="btn btn-animate-icon btn-animate-icon-rotate"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#gt_modal-{{ token.id }}">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
-                                                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                                 stroke-linecap="round" stroke-linejoin="round" class="icon icon-1">
-                                                <path d="M12 5l0 14"></path>
-                                                <path d="M5 12l14 0"></path>
-                                            </svg>
-                                            {% if token.used_for_guild %}Change Guild{% else %}Assign Guild{% endif %}
-                                        </button>
-                                        {% include "stripe/gt_form.jinja" %}
-                                    </td>
-                                    <td>
-                                        {% if token.used_for_guild %}
-                                            <button type="button" class="btn btn-danger btn-outline"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#gt_modal_remove-{{ token.id }}">
-                                                Remove
-                                            </button>
-                                            {% include "stripe/gt_form_remove.jinja" %}
-                                        {% endif %}
-
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                        <br>
-                        {% if not has_tokens %}
-                            <p>Looking for a custom instance? Click <a
-                                    href="{{ url_for("stripe_custom_instance_checkout") }}">this
-                                link
-                                to get one.</a></p>
-                        {% else %}
-                            <p>Looking for another custom instance? Click <a
-                                    href="{{ url_for("stripe_custom_instance_checkout") }}">this
-                                link
-                                to get one.</a></p>
-                        {% endif %}
-                    {% endif %}
+                    </div>
                 </div>
-
-            </div>
+            {% elif not instances %}
+                <div class="card">
+                    <div class="empty">
+                        <p class="empty-title">You don't have any custom instances</p>
+                        <p class="empty-subtitle text-secondary">
+                            A custom instance is your own copy of the bot, with its own name, avatar and dashboard.
+                        </p>
+                        <div class="empty-action">
+                            <a href="{{ url_for('stripe_custom_instance_checkout') }}" class="btn btn-primary">
+                                Get a custom instance
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                {% if to_configure %}
+                    <div class="alert alert-warning" role="alert">
+                        <div>
+                            <h4 class="alert-heading">
+                                {%- if to_configure|length == 1 -%}
+                                    1 instance needs configuration
+                                {%- else -%}
+                                    {{ to_configure|length }} instances need configuration
+                                {%- endif -%}
+                            </h4>
+                            <div class="alert-description">
+                                We can't set an instance up until you have submitted its details.
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+                <div class="row row-cards">
+                    {% for instance in instances %}
+                        {% set status = instance.status %}
+                        {% set state = health.get(instance.id) %}
+                        <div class="col-md-6">
+                            <div class="card h-100">
+                                <div class="card-status-top bg-{{ customs.status_colour(instance, state)|trim }}"></div>
+                                <div class="card-header">
+                                    <h3 class="card-title text-break">{{ instance.display_name }}</h3>
+                                    <div class="card-actions">{{ customs.status_badge(instance, state) }}</div>
+                                </div>
+                                <div class="card-body">
+                                    {% if status == InstanceStatus.NEEDS_CONFIGURATION %}
+                                        {% if not instance.can_be_submitted %}
+                                            <p>We still need the details marked as missing.</p>
+                                        {% else %}
+                                            <p>Everything is provided. Check it over, then submit it.</p>
+                                        {% endif %}
+                                        <ul class="list-unstyled space-y-1 mb-3">
+                                            <li class="d-flex justify-content-between">
+                                                Dashboard address
+                                                {% if instance.has_saved_subdomain %}
+                                                    <span class="badge bg-green-lt">Provided</span>
+                                                {% else %}
+                                                    <span class="badge bg-orange-lt">Not saved yet</span>
+                                                {% endif %}
+                                            </li>
+                                            {% for column, label in customs.field_labels.items() %}
+                                                <li class="d-flex justify-content-between">
+                                                    {{ label }} {{ customs.provided_badge(instance, column) }}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% elif status == InstanceStatus.SETTING_UP %}
+                                        <p>We have everything we need. This can take a day or two, and we'll message
+                                            you on Discord when it's ready.</p>
+                                    {% elif status == InstanceStatus.EXPIRED and not instance.has_been_submitted %}
+                                        <p>We haven't received a payment for this instance. If you have only just
+                                            bought it, give it a minute and reload this page.</p>
+                                    {% elif not instance.is_paid_for %}
+                                        <p>The subscription for this instance is no longer active.</p>
+                                    {% elif state and not state.is_healthy and state.is_ongoing %}
+                                        <p>Something is wrong with your instance. We have been told about it.</p>
+                                    {% elif state and not state.is_healthy %}
+                                        <p>Your instance isn't fully up. It may just be restarting, so check back in a
+                                            few minutes.</p>
+                                    {% endif %}
+                                    <div class="row g-3">
+                                        <div class="col-12">
+                                            {% call customs.detail("Dashboard address") %}{{ customs.address(instance) }}{% endcall %}
+                                        </div>
+                                        <div class="col-6">
+                                            {% call customs.detail("Purchased") %}{{ instance.created_at|fmt("date") }}{% endcall %}
+                                        </div>
+                                        <div class="col-6">
+                                            {{ customs.renewal(instance) }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-footer">
+                                    <div class="btn-list justify-content-end">
+                                        {% if instance.is_running %}
+                                            <a href="{{ instance.running_url }}" class="btn">Open dashboard</a>
+                                        {% endif %}
+                                        <a href="{{ url_for('configure_custom_instance', public_id=instance.public_id) }}"
+                                           class="btn {% if status == InstanceStatus.NEEDS_CONFIGURATION %}btn-primary{% endif %}">
+                                            {%- if status != InstanceStatus.NEEDS_CONFIGURATION -%}
+                                                View details
+                                            {%- elif not instance.can_be_submitted -%}
+                                                Configure
+                                            {%- else -%}
+                                                Review and submit
+                                            {%- endif -%}
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <p class="text-secondary text-center mt-3 mb-0">{{ customs.support_note() }}</p>
         </div>
     </div>
 {% endblock content %}

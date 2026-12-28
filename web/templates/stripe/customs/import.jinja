@@ -1,0 +1,24 @@
+{% extends "base.jinja" %}
+{% block title %}Import Guild Settings | Suggestions{% endblock %}
+{% block content %}
+    <div class="page page-center">
+        <div class="container container-tight py-4">
+            {% include 'alerts.jinja' %}
+            <form class="card card-md" method="POST" enctype="multipart/form-data">
+                {{ csrf_input | safe }}
+                <div class="card-body">
+                    <h2 class="card-title">Import guild settings</h2>
+                    <p class="text-secondary">
+                        Load the file exported from the main bot. This replaces the current settings of every guild in
+                        it. Suggestions and votes aren't affected.
+                    </p>
+                    <label class="form-label" for="export">Exported file</label>
+                    <input class="form-control" type="file" id="export" name="export" accept=".json" required>
+                </div>
+                <div class="card-footer text-end">
+                    <button type="submit" class="btn btn-primary">Import</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock content %}

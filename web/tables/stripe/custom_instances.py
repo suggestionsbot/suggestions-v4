@@ -43,8 +43,6 @@ class CustomInstances(AuditMixin, Table):
     # Use this over id for anything people see, such as URLs
     public_id = UUID(
         unique=True,
-        index=True,
-        index_method=IndexMethod.hash,
         help_text="How this instance is referred to outside of the database",
     )
     subscription_id = Text(
