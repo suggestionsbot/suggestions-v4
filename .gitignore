@@ -15,3 +15,7 @@ wheels/
 
 migrations/votes.csv
 migrations/suggestions.json
+
+*.key
+
+*.key
